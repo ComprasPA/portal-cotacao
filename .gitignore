@@ -1,0 +1,4 @@
+.streamlit/secrets.toml
+dados_local/
+client_secret*.json
+__pycache__/

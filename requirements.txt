@@ -1,0 +1,7 @@
+streamlit>=1.40
+pandas
+gspread>=6
+google-auth
+requests
+openpyxl
+jinja2
