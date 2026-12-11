@@ -1,7 +1,6 @@
-streamlit>=1.40
+streamlit
 pandas
-gspread>=6
+gspread
 google-auth
-requests
 openpyxl
 jinja2

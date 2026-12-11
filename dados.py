@@ -1,20 +1,17 @@
-"""Armazenamento do portal de cotação.
+"""Base do portal: planilha Google "BASE DADOS NOVOS CONTRATOS" (conta de serviço, st.secrets).
 
-Dois modos, escolhidos por st.secrets["modo"]:
-- "sheets": planilha Google (conta de serviço) — produção;
-- "local":  arquivos JSON em ./dados_local — testes na máquina.
+Abas fixas (cabeçalho na linha 1):
+  TIPOS      codigo, tipo, titulo, periodo, status, prazo, instrucoes
+  ITENS      tipo, item, cod, descricao, ref, um, qtd_periodo, media_mes, preco_medio_hist, preco_alvo, curva
+  RESPOSTAS  enviado_em, tipo, aba, razao_social, cnpj, uf, regime_tributario, contato, email, telefone,
+             itens_cotados, total_com_impostos, total_sem_cbs_ibs, cond_pagamento, prazo_entrega_dias,
+             validade_dias, frete, obs
 
-Abas / tabelas (uma linha de cabeçalho cada):
-  Cotacoes     id, linha, titulo, prazo, status, criada_em, instrucoes
-  Itens        cotacao_id, item, cod, descricao, ref, um, qtd, teto, preco_medio, preco_alvo, curva
-  Fornecedores cotacao_id, token, fornecedor, contato, email, status, convidado_em, enviado_em
-  Precos       cotacao_id, token, cod, preco_unit, marca, obs, atualizado_em
-  Propostas    cotacao_id, token, cond_pagamento, prazo_entrega_dias, validade_dias, frete, obs, pdfs,
-               enviado_em, atualizado_em
+Cada resposta de fornecedor vira uma aba própria ("STIHL - RAZÃO SOCIAL"): cabeçalho com os dados do
+fornecedor e, a partir da linha LINHA_TABELA, a tabela de itens com os preços.
 """
-import json
+import re
 from datetime import datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -23,158 +20,55 @@ import streamlit as st
 TZ = ZoneInfo("America/Manaus")
 
 COLUNAS = {
-    "Cotacoes": ["id", "linha", "titulo", "prazo", "status", "criada_em", "instrucoes"],
-    "Itens": ["cotacao_id", "item", "cod", "descricao", "ref", "um", "qtd", "teto", "preco_medio", "preco_alvo", "curva"],
-    "Fornecedores": ["cotacao_id", "token", "fornecedor", "contato", "email", "status", "convidado_em", "enviado_em"],
-    "Precos": ["cotacao_id", "token", "cod", "preco_unit", "marca", "obs", "atualizado_em"],
-    "Propostas": ["cotacao_id", "token", "cond_pagamento", "prazo_entrega_dias", "validade_dias", "frete", "obs",
-                  "pdfs", "enviado_em", "atualizado_em"],
+    "TIPOS": ["codigo", "tipo", "titulo", "periodo", "status", "prazo", "instrucoes"],
+    "ITENS": ["tipo", "item", "cod", "descricao", "ref", "um", "qtd_periodo", "media_mes", "preco_medio_hist",
+              "preco_alvo", "curva"],
+    "RESPOSTAS": ["enviado_em", "tipo", "aba", "razao_social", "cnpj", "uf", "regime_tributario", "contato",
+                  "email", "telefone", "itens_cotados", "total_com_impostos", "total_sem_cbs_ibs",
+                  "cond_pagamento", "prazo_entrega_dias", "validade_dias", "frete", "obs"],
 }
+LINHA_TABELA = 17  # cabeçalho da tabela de itens na aba do fornecedor
+P_COM = "Preço unit. com impostos (R$)"
+P_SEM = "Preço unit. sem CBS e IBS (R$)"
+CAB_TABELA = ["Item", "Código", "Descrição", "Ref. fabricante", "UM", "Qtd prevista", P_COM, P_SEM,
+              "Total com impostos (R$)", "Total sem CBS e IBS (R$)", "Marca / modelo", "Observação"]
+REGIMES = ["Lucro Real", "Lucro Presumido", "Simples Nacional — puro (IBS/CBS dentro do DAS)",
+           "Simples Nacional — híbrido (IBS/CBS pelo regime regular)", "MEI", "Outro"]
 
 
 def agora():
-    return datetime.now(TZ).strftime("%Y-%m-%d %H:%M")
+    return datetime.now(TZ).strftime("%d/%m/%Y %H:%M")
 
 
-def _modo():
-    return st.secrets.get("modo", "local")
-
-
-# ---------------------------------------------------------------- backend local
-PASTA_LOCAL = Path(__file__).parent / "dados_local"
-
-
-def _arq(aba):
-    PASTA_LOCAL.mkdir(exist_ok=True)
-    return PASTA_LOCAL / f"{aba}.json"
-
-
-def _local_ler(aba):
-    p = _arq(aba)
-    linhas = json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
-    return pd.DataFrame(linhas, columns=COLUNAS[aba])
-
-
-def _local_gravar(aba, df):
-    _arq(aba).write_text(json.dumps(df.to_dict("records"), ensure_ascii=False, indent=1, default=str),
-                         encoding="utf-8")
-
-
-# ---------------------------------------------------------------- backend sheets
 @st.cache_resource
-def _planilha():
+def planilha():
     import gspread
     from google.oauth2.service_account import Credentials
     creds = Credentials.from_service_account_info(
         dict(st.secrets["gcp_service_account"]),
-        scopes=["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"])
-    sh = gspread.authorize(creds).open_by_key(st.secrets["planilha_id"])
-    existentes = {w.title for w in sh.worksheets()}
-    for aba, cols in COLUNAS.items():
-        if aba not in existentes:
-            ws = sh.add_worksheet(title=aba, rows=200, cols=len(cols))
-            ws.update([cols], "A1", value_input_option="RAW")
-    return sh
+        scopes=["https://www.googleapis.com/auth/spreadsheets"])
+    return gspread.authorize(creds).open_by_key(st.secrets["planilha_id"])
 
 
-def _ws(aba):
-    return _planilha().worksheet(aba)
+def _valores(aba):
+    return planilha().worksheet(aba).get_all_values(value_render_option="UNFORMATTED_VALUE")
 
 
-def _sheets_valores(aba):
-    return _ws(aba).get_all_values(value_render_option="UNFORMATTED_VALUE")
-
-
-def _sheets_ler(aba):
-    v = _sheets_valores(aba)
-    cols = COLUNAS[aba]
-    linhas = [(list(r) + [""] * len(cols))[:len(cols)] for r in v[1:]] if v else []
-    return pd.DataFrame(linhas, columns=cols)
-
-
-def _celula(v):
-    if v is None or (isinstance(v, float) and pd.isna(v)):
-        return ""
-    if hasattr(v, "item"):  # numpy -> python
-        v = v.item()
-    return v
-
-
-# ---------------------------------------------------------------- API
-@st.cache_data(ttl=20, show_spinner=False)
+@st.cache_data(ttl=30, show_spinner=False)
 def ler(aba):
-    df = _sheets_ler(aba) if _modo() == "sheets" else _local_ler(aba)
-    for c in df.columns:
-        df[c] = df[c].map(lambda v: "" if v is None else v)
-    for c in ["id", "cotacao_id", "cod", "token"]:
+    v = _valores(aba)
+    cols = COLUNAS[aba]
+    linhas = [(list(r) + [""] * len(cols))[:len(cols)] for r in v[1:] if any(str(x).strip() for x in r)]
+    df = pd.DataFrame(linhas, columns=cols)
+    for c in ["codigo", "tipo", "cod", "cnpj", "aba"]:
         if c in df.columns:
-            df[c] = df[c].astype(str)
+            df[c] = df[c].astype(str).str.strip()
     return df
 
 
 def limpar_cache():
     ler.clear()
-
-
-def anexar(aba, registros):
-    """Acrescenta linhas no fim da aba."""
-    if not registros:
-        return
-    cols = COLUNAS[aba]
-    if _modo() == "sheets":
-        _ws(aba).append_rows([[_celula(r.get(c, "")) for c in cols] for r in registros],
-                             value_input_option="RAW")
-    else:
-        df = _local_ler(aba)
-        df = pd.concat([df, pd.DataFrame(registros, columns=cols)], ignore_index=True)
-        _local_gravar(aba, df)
-    limpar_cache()
-
-
-def salvar(aba, chaves, registros, chave_linha=None):
-    """Atualiza no lugar as linhas que batem com `chaves` (e com `chave_linha`, se dada);
-    acrescenta as que não existem. Só toca nas linhas do próprio fornecedor/cotação."""
-    cols = COLUNAS[aba]
-    if _modo() == "sheets":
-        v = _sheets_valores(aba)
-        idx = {}
-        for n, linha in enumerate(v[1:], start=2):
-            linha = (list(linha) + [""] * len(cols))[:len(cols)]
-            d = dict(zip(cols, [str(x) for x in linha]))
-            if all(d[k] == str(val) for k, val in chaves.items()):
-                idx[d[chave_linha] if chave_linha else "_"] = n
-        updates, novos = [], []
-        for r in registros:
-            r = {**chaves, **r}
-            k = str(r[chave_linha]) if chave_linha else "_"
-            linha = [_celula(r.get(c, "")) for c in cols]
-            if k in idx:
-                fim = chr(ord("A") + len(cols) - 1)
-                updates.append({"range": f"A{idx[k]}:{fim}{idx[k]}", "values": [linha]})
-            else:
-                novos.append(linha)
-        ws = _ws(aba)
-        if updates:
-            ws.batch_update(updates, value_input_option="RAW")
-        if novos:
-            ws.append_rows(novos, value_input_option="RAW")
-    else:
-        df = _local_ler(aba)
-        for r in registros:
-            r = {**chaves, **r}
-            m = pd.Series(True, index=df.index)
-            for k, val in chaves.items():
-                m &= df[k].astype(str) == str(val)
-            if chave_linha:
-                m &= df[chave_linha].astype(str) == str(r[chave_linha])
-            if m.any():
-                for c in cols:
-                    if c in r:
-                        df.loc[m, c] = r[c]
-            else:
-                df = pd.concat([df, pd.DataFrame([r], columns=cols)], ignore_index=True)
-        _local_gravar(aba, df)
-    limpar_cache()
+    ler_resposta.clear()
 
 
 def num(v):
@@ -190,3 +84,119 @@ def num(v):
         return float(s)
     except ValueError:
         return None
+
+
+def _celula(v):
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return ""
+    if hasattr(v, "item"):  # numpy -> python
+        v = v.item()
+    return v
+
+
+def _col(n):  # 1 -> A
+    s = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def nome_aba(tipo, razao, cnpj, ocupadas):
+    base = re.sub(r"[\[\]\*\?/\\:']", " ", f"{tipo} - {razao}".upper())
+    base = re.sub(r"\s+", " ", base).strip()[:80]
+    nome = base
+    if nome in ocupadas:
+        nome = f"{base} {cnpj[-6:]}"
+    return nome
+
+
+def gravar_resposta(tipo_row, forn, itens):
+    """forn: dict com razao_social, cnpj, uf, regime_tributario, contato, email, telefone, cond_pagamento,
+    prazo_entrega_dias, validade_dias, frete, obs. itens: lista de dicts com as colunas de CAB_TABELA
+    (sem os totais).
+    Cria ou substitui a aba do fornecedor e registra/atualiza a linha em RESPOSTAS."""
+    sh = planilha()
+    tipo = tipo_row["tipo"]
+    resp = ler("RESPOSTAS")
+    ja = resp[(resp.tipo == tipo) & (resp.cnpj == forn["cnpj"])]
+    titulos = {w.title for w in sh.worksheets()}
+    if len(ja) and ja.iloc[0].aba in titulos:
+        aba = ja.iloc[0].aba
+        ws = sh.worksheet(aba)
+        ws.clear()
+    else:
+        aba = nome_aba(tipo, forn["razao_social"], forn["cnpj"], titulos)
+        ws = sh.add_worksheet(title=aba, rows=LINHA_TABELA + len(itens) + 5, cols=len(CAB_TABELA))
+
+    momento = agora()
+    n = len(itens)
+    ini, fim = LINHA_TABELA + 1, LINHA_TABELA + n
+    cotados = sum(1 for r in itens if (num(r[P_COM]) or 0) > 0)
+    total_com = sum((num(r[P_COM]) or 0) * (num(r["Qtd prevista"]) or 0) for r in itens)
+    total_sem = sum((num(r[P_SEM]) or 0) * (num(r["Qtd prevista"]) or 0) for r in itens)
+
+    cab = [
+        [f"Cotação {tipo_row['titulo']} — {tipo_row['periodo']}"],
+        ["Fornecedor", forn["razao_social"]],
+        ["CNPJ", forn["cnpj"]],
+        ["UF de faturamento", forn["uf"]],
+        ["Regime tributário", forn["regime_tributario"]],
+        ["Contato", forn["contato"]],
+        ["E-mail", forn["email"]],
+        ["Telefone", forn["telefone"]],
+        ["Condição de pagamento", forn["cond_pagamento"]],
+        ["Prazo de entrega (dias)", forn["prazo_entrega_dias"]],
+        ["Validade da proposta (dias)", forn["validade_dias"]],
+        ["Frete", forn["frete"]],
+        ["Observações", forn["obs"]],
+        ["Enviado em", momento],
+        ["Itens cotados", f"{cotados} de {n}"],
+    ]
+    tabela = [CAB_TABELA] + [[_celula(r.get(c, "")) if not c.startswith("Total") else "" for c in CAB_TABELA]
+                             for r in itens]
+    # Tudo o que o fornecedor digita vai como RAW (texto não vira fórmula); só os totais são fórmulas.
+    ws.update(cab, "A1", value_input_option="RAW")
+    ws.update(tabela, f"A{LINHA_TABELA}", value_input_option="RAW")
+    formulas = [[f'=IF(G{i}="";"";F{i}*G{i})', f'=IF(H{i}="";"";F{i}*H{i})'] for i in range(ini, fim + 1)]
+    ws.update(formulas, f"I{ini}:J{fim}", value_input_option="USER_ENTERED")
+    ws.update([["TOTAL", f"=SUM(I{ini}:I{fim})", f"=SUM(J{ini}:J{fim})"]], f"H{fim + 1}",
+              value_input_option="USER_ENTERED")
+    ws.format("A1", {"textFormat": {"bold": True, "fontSize": 12}})
+    ws.format(f"A2:A{len(cab)}", {"textFormat": {"bold": True}})
+    ws.format(f"A{LINHA_TABELA}:{_col(len(CAB_TABELA))}{LINHA_TABELA}",
+              {"textFormat": {"bold": True}, "backgroundColor": {"red": .85, "green": .92, "blue": .85}})
+    ws.format(f"G{ini}:J{fim + 1}", {"numberFormat": {"type": "CURRENCY", "pattern": "R$ #,##0.00"}})
+    ws.format(f"H{fim + 1}:J{fim + 1}", {"textFormat": {"bold": True}})
+    ws.freeze(rows=LINHA_TABELA)
+
+    linha = {"enviado_em": momento, "tipo": tipo, "aba": aba, **{k: forn[k] for k in forn},
+             "itens_cotados": cotados, "total_com_impostos": round(total_com, 2),
+             "total_sem_cbs_ibs": round(total_sem, 2)}
+    valores = [_celula(linha.get(c, "")) for c in COLUNAS["RESPOSTAS"]]
+    wr = sh.worksheet("RESPOSTAS")
+    if len(ja):
+        todas = wr.get_all_values()
+        n_linha = next(i for i, r in enumerate(todas[1:], start=2)
+                       if len(r) > 4 and r[1] == tipo and r[4] == forn["cnpj"])
+        wr.update([valores], f"A{n_linha}:{_col(len(valores))}{n_linha}", value_input_option="RAW")
+    else:
+        wr.append_rows([valores], value_input_option="RAW")
+    limpar_cache()
+    return aba, ws.id
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def ler_resposta(aba):
+    """Tabela de itens da aba de um fornecedor: cod, preco (com impostos), liquido (sem CBS/IBS), marca."""
+    v = planilha().worksheet(aba).get_all_values(value_render_option="UNFORMATTED_VALUE")
+    linhas = []
+    for r in v[LINHA_TABELA:]:
+        r = (list(r) + [""] * 12)[:12]
+        if str(r[1]).strip() and str(r[0]).strip() not in ("", "TOTAL"):
+            linhas.append({"cod": str(r[1]).strip(), "preco": num(r[6]), "liquido": num(r[7]), "marca": str(r[10])})
+    return pd.DataFrame(linhas, columns=["cod", "preco", "liquido", "marca"])
+
+
+def gid_abas():
+    return {w.title: w.id for w in planilha().worksheets()}
