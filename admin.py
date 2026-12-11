@@ -1,5 +1,6 @@
-"""Área do comprador (sem ?c=): links por tipo, respostas e equalização."""
+"""Área do comprador (sem ?c=): links por tipo, convidados, respostas e equalização."""
 import io
+import re
 
 import pandas as pd
 import streamlit as st
@@ -70,6 +71,56 @@ def aba_respostas(resp):
                  column_config={"Aba": st.column_config.LinkColumn(display_text="abrir"),
                                 "Total com impostos": st.column_config.NumberColumn(format="R$ %.2f"),
                                 "Total sem CBS/IBS": st.column_config.NumberColumn(format="R$ %.2f")})
+
+
+def _raiz(cnpj):
+    d = re.sub(r"\D", "", str(cnpj))
+    return d[:8] if len(d) == 14 else d
+
+
+CONVIDADO = ["Rascunho criado", "Enviado"]
+
+
+def aba_convidados(tipos, resp):
+    conv = dados.ler("CONVITES")
+    if conv.empty:
+        st.info("Nenhum convite registrado. Os convites são criados no PC com `python convites.py rascunhos`.")
+        return
+    st.caption("Convidados = fornecedores que já atenderam a família. 'Recebeu' só fica marcado depois que o e-mail "
+               "sai de fato (conferido em Itens Enviados com `python convites.py sincronizar`). A resposta é "
+               "identificada pelo CNPJ (mesma raiz, inclui filiais).")
+    tipo = st.radio("Tipo", list(tipos.tipo), horizontal=True, key="conv_tipo_lista")
+    c = conv[conv.tipo == tipo].copy()
+    r = resp[resp.tipo == tipo]
+    raiz_resp = {_raiz(x): x for x in r.cnpj}
+    data_resp = dict(zip(r.cnpj, r.enviado_em))
+    c["Recebeu"] = c.enviado_em.map(lambda v: "Sim" if str(v).strip() else "Não")
+    c["Respondeu"] = c.cnpj.map(lambda x: "Sim" if _raiz(x) and _raiz(x) in raiz_resp else "Não")
+    c["Respondido em"] = c.cnpj.map(lambda x: data_resp.get(raiz_resp.get(_raiz(x), ""), "") if _raiz(x) else "")
+    conv_raiz = {_raiz(x) for x in c.cnpj if _raiz(x)}
+    fora = r[~r.cnpj.map(_raiz).isin(conv_raiz)]
+
+    convidados = c[c.situacao.isin(CONVIDADO)]
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Convidados", len(convidados))
+    m2.metric("Receberam o e-mail", int((convidados.Recebeu == "Sim").sum()))
+    m3.metric("Responderam", int((convidados.Respondeu == "Sim").sum()))
+    m4.metric("Respostas de não convidados", len(fora))
+    so = st.segmented_control("Mostrar", ["Todos", "Responderam", "Não responderam", "Não convidados"],
+                              default="Todos", key="conv_filtro")
+    v = c
+    if so == "Responderam":
+        v = c[c.Respondeu == "Sim"]
+    elif so == "Não responderam":
+        v = convidados[convidados.Respondeu == "Não"]
+    elif so == "Não convidados":
+        v = c[~c.situacao.isin(CONVIDADO)]
+    cols = {"fornecedor": "Fornecedor", "cnpj": "CNPJ", "email": "E-mail", "situacao": "Situação",
+            "enviado_em": "E-mail enviado em", "Recebeu": "Recebeu", "Respondeu": "Respondeu",
+            "Respondido em": "Respondido em", "ultimo_pedido": "Último pedido"}
+    st.dataframe(v[list(cols)].rename(columns=cols), hide_index=True, use_container_width=True)
+    if len(fora):
+        st.caption("Responderam sem estar na lista de convidados: " + ", ".join(fora.razao_social))
 
 
 def aba_equalizacao(tipos, itens, resp):
@@ -152,11 +203,13 @@ def tela():
     if st.button("Atualizar dados"):
         dados.limpar_cache()
     tipos, itens, resp = dados.ler("TIPOS"), dados.ler("ITENS"), dados.ler("RESPOSTAS")
-    t1, t2, t3 = st.tabs(["Links", "Respostas", "Equalização"])
+    t1, t2, t3, t4 = st.tabs(["Links", "Convidados", "Respostas", "Equalização"])
     with t1:
         aba_links(tipos, itens, resp)
     with t2:
-        aba_respostas(resp)
+        aba_convidados(tipos, resp)
     with t3:
+        aba_respostas(resp)
+    with t4:
         aba_equalizacao(tipos, itens, resp)
     rodape()

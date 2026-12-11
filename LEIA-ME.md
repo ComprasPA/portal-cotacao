@@ -46,3 +46,30 @@ python -m streamlit run app.py --server.port 8512
 1. Em share.streamlit.io, clique em **New app** e informe o repositório `ComprasPA/portal-cotacao`, a branch `main` e o arquivo `app.py`.
 2. Em **Settings → Secrets**, cole o conteúdo de `.streamlit/secrets.toml` (admin_senha, app_url, planilha_id e [gcp_service_account]).
 3. Troque `app_url` pelo endereço definitivo do app. Os links mostrados na aba Links são montados a partir dele.
+
+## Convites aos fornecedores
+
+Os convites rodam no PC, pelo Outlook clássico, que precisa estar aberto.
+
+```powershell
+python convites.py listar
+```
+
+Mostra quem seria convidado em cada família. Não grava nada.
+
+```powershell
+python convites.py rascunhos
+```
+
+Grava a aba CONVITES e cria um rascunho por família, com os fornecedores em Cco. Nada é enviado.
+
+```powershell
+python convites.py sincronizar
+```
+
+Rode depois de enviar os e-mails. Confere em Itens Enviados e marca quem recebeu.
+
+- **Quem é convidado:** fornecedores que já atenderam a família em pedidos desde out/2025.
+- **E-mail usado:** o da aba CadastroFornecedores. Um e-mail que voltou com erro no levantamento de regime fica de fora.
+- **Exclusão fixa:** a Casa das Correias (LJ GUERRA E CIA LTDA) nunca é convidada.
+- **Na área do comprador:** a aba **Convidados** mostra, por família, quem foi convidado, quem recebeu o e-mail e quem respondeu. A resposta é identificada pela raiz do CNPJ, então inclui filiais.

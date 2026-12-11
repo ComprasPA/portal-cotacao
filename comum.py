@@ -2,7 +2,7 @@ import streamlit as st
 
 CSS = """
 <style>
-.block-container { padding-top: 2rem; max-width: 1300px; }
+[data-testid="stMainBlockContainer"], .block-container { padding-top: 4.5rem !important; max-width: 1300px; }
 .pc-topo { border-bottom: 2px solid var(--primary-color); padding-bottom: .6rem; margin-bottom: 1.2rem; }
 .pc-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .65; }
 .pc-titulo { font-size: 26px; font-weight: 800; margin: 0; }

@@ -26,6 +26,8 @@ COLUNAS = {
     "RESPOSTAS": ["enviado_em", "tipo", "aba", "razao_social", "cnpj", "uf", "regime_tributario", "contato",
                   "email", "telefone", "itens_cotados", "total_com_impostos", "total_sem_cbs_ibs",
                   "cond_pagamento", "prazo_entrega_dias", "validade_dias", "frete", "obs"],
+    "CONVITES": ["tipo", "fornecedor", "cnpj", "email", "situacao", "rascunho_em", "enviado_em", "ultimo_pedido",
+                 "valor_comprado"],
 }
 LINHA_TABELA = 17  # cabeçalho da tabela de itens na aba do fornecedor
 P_COM = "Preço unit. com impostos (R$)"
@@ -56,7 +58,10 @@ def _valores(aba):
 
 @st.cache_data(ttl=30, show_spinner=False)
 def ler(aba):
-    v = _valores(aba)
+    try:
+        v = _valores(aba)
+    except Exception:  # aba ainda não criada (ex.: CONVITES antes do 1º convite)
+        v = []
     cols = COLUNAS[aba]
     linhas = [(list(r) + [""] * len(cols))[:len(cols)] for r in v[1:] if any(str(x).strip() for x in r)]
     df = pd.DataFrame(linhas, columns=cols)
