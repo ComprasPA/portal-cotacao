@@ -13,6 +13,24 @@ UFS = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "
        "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"]
 FRETES = ["CIF (frete incluso)", "FOB (frete por conta do comprador)"]
 
+# dados de faturamento do comprador, mostrados ao fornecedor para calcular impostos e frete
+COMPRADOR = [
+    ("Razão social", "PARENTE ANDRADE LTDA"),
+    ("CNPJ", "05.057.914/0001-02"),
+    ("Endereço", "Rua Nebraska, 202 – Betânia"),
+    ("CEP / Cidade", "69.073-310 – Manaus/AM"),
+    ("Inscrição estadual", "04.139.660-0"),
+    ("Inscrição municipal", "99826-01"),
+    ("Inscrição Suframa", "200128396"),
+]
+
+
+def dados_comprador():
+    campos = "".join(f'<div><div class="pc-rot">{r}</div><div class="pc-val">{v}</div></div>' for r, v in COMPRADOR)
+    st.markdown(f'<div class="pc-caixa"><div class="pc-rot" style="margin-bottom:8px">'
+                f'Dados para faturamento (comprador)</div><div class="pc-grade">{campos}</div></div>',
+                unsafe_allow_html=True)
+
 
 def cnpj_valido(c):
     c = re.sub(r"\D", "", c or "")
@@ -55,6 +73,7 @@ def tela(codigo):
         st.warning("Esta cotação está encerrada.")
         rodape()
         return
+    dados_comprador()
     if str(t.instrucoes).strip():
         st.markdown(f'<div class="pc-caixa">{esc(t.instrucoes)}</div>', unsafe_allow_html=True)
 

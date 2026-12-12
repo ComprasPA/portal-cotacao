@@ -7,6 +7,9 @@ CSS = """
 .pc-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .65; }
 .pc-titulo { font-size: 26px; font-weight: 800; margin: 0; }
 .pc-sub { font-size: 14px; opacity: .75; margin-top: 2px; }
+.pc-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 20px; }
+.pc-rot { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .6; }
+.pc-val { font-size: 14px; font-weight: 600; }
 .pc-caixa { border: 1px solid rgba(128,128,128,.3); border-radius: 10px; padding: 14px 18px; margin: 8px 0 16px; }
 .custom-footer-block { text-align: center; margin-top: 60px; border-top: 1px solid rgba(128,128,128,.3);
     padding: 24px 0; font-size: 13px; font-weight: 600; opacity: .7; }
