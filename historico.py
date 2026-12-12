@@ -13,8 +13,7 @@ URL_FOLLOW = f"https://docs.google.com/spreadsheets/d/{PLANILHA_FOLLOW}"
 EXCLUIR_STATUS = ["FORNECEDOR DECLINOU", "EXCLUÍDO DO TOTVS", "REJEITADO", "ERRO"]
 
 
-def _cod(v):
-    return str(v).strip().lstrip("0")
+_cod = dados.cod10  # PRODUTO do SGC e cod do portal no mesmo formato: 10 dígitos com zeros à esquerda
 
 
 @st.cache_data(ttl=3600, show_spinner="Lendo o histórico de compras do SGC...")

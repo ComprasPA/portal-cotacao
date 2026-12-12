@@ -38,6 +38,14 @@ REGIMES = ["Lucro Real", "Lucro Presumido", "Simples Nacional — puro (IBS/CBS 
            "Simples Nacional — híbrido (IBS/CBS pelo regime regular)", "MEI", "Outro"]
 
 
+def cod10(v):
+    """Código de produto do Totvs: sempre 10 dígitos, completado com zeros à esquerda (ex.: 0000001390)."""
+    s = str(v).strip()
+    if s.endswith(".0"):
+        s = s[:-2]
+    return s.zfill(10) if s.isdigit() else s
+
+
 def agora():
     return datetime.now(TZ).strftime("%d/%m/%Y %H:%M")
 
@@ -73,6 +81,8 @@ def ler(aba):
     for c in ["codigo", "tipo", "cod", "cnpj", "aba"]:
         if c in df.columns:
             df[c] = df[c].astype(str).str.strip()
+    if "cod" in df.columns:
+        df["cod"] = df["cod"].map(cod10)
     return df
 
 
@@ -216,7 +226,7 @@ def ler_resposta(aba):
     for r in v[LINHA_TABELA:]:
         r = (list(r) + [""] * 12)[:12]
         if str(r[1]).strip() and str(r[0]).strip() not in ("", "TOTAL"):
-            linhas.append({"cod": str(r[1]).strip(), "preco": num(r[6]), "liquido": num(r[7]), "marca": str(r[10])})
+            linhas.append({"cod": cod10(r[1]), "preco": num(r[6]), "liquido": num(r[7]), "marca": str(r[10])})
     return pd.DataFrame(linhas, columns=["cod", "preco", "liquido", "marca"])
 
 

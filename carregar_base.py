@@ -55,7 +55,7 @@ def main(linhas):
                        atual[6] if atual and atual[6] else INSTRUCOES]
         itens = [r for r in itens if r[0] != tipo]
         for x in d["itens"]:
-            itens.append([tipo, x["item"], x["cod"], x["descricao"], x["ref"], x["um"], x["qtd6"],
+            itens.append([tipo, x["item"], str(x["cod"]).zfill(10), x["descricao"], x["ref"], x["um"], x["qtd6"],
                           round(x["qtd6"] / 6, 1), x["preco_medio"], x["preco_alvo"] or "", x["curva"]])
         print(f"{tipo}: {len(d['itens'])} itens")
     ws_t.batch_clear(["A2:Z"])
