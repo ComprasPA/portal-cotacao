@@ -230,22 +230,20 @@ def cmd_sincronizar():
     conv = pd.DataFrame(ws.get_all_records()).astype(str)
     tipos = pd.DataFrame(sh.worksheet("TIPOS").get_all_records()).astype(str)
     ns = win32com.client.Dispatch("Outlook.Application").GetNamespace("MAPI")
-    itens = ns.GetDefaultFolder(5).Items  # Itens Enviados
-    itens.Sort("[SentOn]", True)
+    # Itens Enviados com a TAG no assunto (o travessão no filtro do Outlook não casa: filtra o título em Python)
+    enviados = list(ns.GetDefaultFolder(5).Items.Restrict(
+        f"@SQL=\"urn:schemas:httpmail:subject\" LIKE '%{TAG}%'"))
     mudou = 0
     for _, t in tipos.iterrows():
-        assunto = f"{TAG} — {t['titulo']}"
-        for it in itens.Restrict(f"@SQL=\"urn:schemas:httpmail:subject\" LIKE '{assunto}%'"):
-            quando = it.SentOn.strftime("%d/%m/%Y %H:%M")
-            destinos = set()
+        for it in enviados:
+            if f"— {t['titulo']} (" not in str(it.Subject):
+                continue
+            quando = it.SentOn.astimezone(TZ).strftime("%d/%m/%Y %H:%M")
+            # rcp.Address vem vazio para destinatário SMTP em Cco: os endereços saem do texto de Para/Cc/Cco
+            destinos = set(emails(f"{it.To}; {it.CC}; {it.BCC}"))
             for rcp in it.Recipients:
-                try:
-                    end = rcp.AddressEntry.GetExchangeUser().PrimarySmtpAddress if rcp.AddressEntry.Type == "EX" \
-                        else rcp.Address
-                except Exception:
-                    end = rcp.Address
-                destinos.add(str(end).lower())
-            for i, r in conv[conv.tipo == t["tipo"]].iterrows():
+                destinos.update(emails(f"{rcp.Name} {rcp.Address}"))
+            for i, r in conv[(conv.tipo == t["tipo"]) & conv.situacao.isin(["Rascunho criado", "Enviado"])].iterrows():
                 if not r.enviado_em and any(m in destinos for m in r.email.split("; ")):
                     conv.at[i, "enviado_em"] = quando
                     conv.at[i, "situacao"] = "Enviado"
