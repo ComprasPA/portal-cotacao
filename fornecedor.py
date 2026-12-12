@@ -5,6 +5,7 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
+import arquivos
 import dados
 from comum import brl, cabecalho, esc, rodape
 from dados import P_COM, P_SEM, REGIMES
@@ -149,6 +150,14 @@ def tela(codigo):
     frete = d.selectbox("Frete *", FRETES)
     obs = st.text_area("Observações gerais", placeholder="Reajuste, pedido mínimo, garantia etc.")
 
+    # ---------------- anexos (só aparece com o Drive configurado)
+    anexos = []
+    if arquivos.modo():
+        st.subheader("4. Anexos (opcional)")
+        anexos = st.file_uploader(
+            f"Proposta em PDF, catálogo, ficha técnica etc. Até {arquivos.MAX_ARQUIVOS} arquivos de "
+            f"{arquivos.MAX_MB} MB.", type=arquivos.TIPOS, accept_multiple_files=True) or []
+
     st.divider()
     st.caption("Se a mesma empresa (mesmo CNPJ) enviar de novo, a nova proposta substitui a anterior.")
     if not st.button("Enviar proposta", type="primary"):
@@ -180,6 +189,11 @@ def tela(codigo):
     if len(maior):
         erros.append("O preço sem CBS e IBS não pode ser maior que o preço com impostos (itens "
                      + ", ".join(map(str, maior.Item)) + ").")
+    if len(anexos) > arquivos.MAX_ARQUIVOS:
+        erros.append(f"Envie no máximo {arquivos.MAX_ARQUIVOS} anexos.")
+    grandes = [a.name for a in anexos if a.size > arquivos.MAX_MB * 1024 * 1024]
+    if grandes:
+        erros.append(f"Anexo acima de {arquivos.MAX_MB} MB: " + ", ".join(grandes) + ".")
     if erros:
         for e in erros:
             st.error(e)
@@ -199,6 +213,10 @@ def tela(codigo):
         d["Observação"] = r["Observação"] or ""
         linhas.append(d)
     with st.spinner("Enviando..."):
-        dados.gravar_resposta(t, forn, linhas)
+        links = []
+        for a in anexos:
+            nome = f"{forn['razao_social']} - {t.tipo} - {a.name}"  # razão social primeiro: pasta ordenada por fornecedor
+            links.append((a.name, arquivos.enviar(nome, a.getvalue())))
+        dados.gravar_resposta(t, forn, linhas, links)
     st.session_state["pc_ok"] = f"Proposta de {forn['razao_social']} recebida em {dados.agora()}. Obrigado!"
     st.rerun()

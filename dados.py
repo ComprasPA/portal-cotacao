@@ -5,7 +5,7 @@ Abas fixas (cabeçalho na linha 1):
   ITENS      tipo, item, cod, descricao, ref, um, qtd_periodo, media_mes, preco_medio_hist, preco_alvo, curva
   RESPOSTAS  enviado_em, tipo, aba, razao_social, cnpj, uf, regime_tributario, contato, email, telefone,
              itens_cotados, total_com_impostos, total_sem_cbs_ibs, cond_pagamento, prazo_entrega_dias,
-             validade_dias, frete, obs
+             validade_dias, frete, obs, anexos
 
 Cada resposta de fornecedor vira uma aba própria ("STIHL - RAZÃO SOCIAL"): cabeçalho com os dados do
 fornecedor e, a partir da linha LINHA_TABELA, a tabela de itens com os preços.
@@ -25,7 +25,7 @@ COLUNAS = {
               "preco_alvo", "curva"],
     "RESPOSTAS": ["enviado_em", "tipo", "aba", "razao_social", "cnpj", "uf", "regime_tributario", "contato",
                   "email", "telefone", "itens_cotados", "total_com_impostos", "total_sem_cbs_ibs",
-                  "cond_pagamento", "prazo_entrega_dias", "validade_dias", "frete", "obs"],
+                  "cond_pagamento", "prazo_entrega_dias", "validade_dias", "frete", "obs", "anexos"],
     "CONVITES": ["tipo", "fornecedor", "cnpj", "email", "situacao", "rascunho_em", "enviado_em", "ultimo_pedido",
                  "valor_comprado"],
 }
@@ -116,10 +116,14 @@ def nome_aba(tipo, razao, cnpj, ocupadas):
     return nome
 
 
-def gravar_resposta(tipo_row, forn, itens):
+def _hiperlink(nome, url):
+    return f'=HYPERLINK("{url}";"{str(nome).replace(chr(34), "")}")'
+
+
+def gravar_resposta(tipo_row, forn, itens, anexos=()):
     """forn: dict com razao_social, cnpj, uf, regime_tributario, contato, email, telefone, cond_pagamento,
     prazo_entrega_dias, validade_dias, frete, obs. itens: lista de dicts com as colunas de CAB_TABELA
-    (sem os totais).
+    (sem os totais). anexos: lista de (nome, link); vazia = mantém os anexos de um envio anterior.
     Cria ou substitui a aba do fornecedor e registra/atualiza a linha em RESPOSTAS."""
     sh = planilha()
     tipo = tipo_row["tipo"]
@@ -134,6 +138,9 @@ def gravar_resposta(tipo_row, forn, itens):
         aba = nome_aba(tipo, forn["razao_social"], forn["cnpj"], titulos)
         ws = sh.add_worksheet(title=aba, rows=LINHA_TABELA + len(itens) + 5, cols=len(CAB_TABELA))
 
+    anexos = list(anexos)
+    if not anexos and len(ja) and str(ja.iloc[0].anexos).strip():
+        anexos = [tuple(x.split(" | ", 1)) for x in str(ja.iloc[0].anexos).split("\n") if " | " in x]
     momento = agora()
     n = len(itens)
     ini, fim = LINHA_TABELA + 1, LINHA_TABELA + n
@@ -157,11 +164,14 @@ def gravar_resposta(tipo_row, forn, itens):
         ["Observações", forn["obs"]],
         ["Enviado em", momento],
         ["Itens cotados", f"{cotados} de {n}"],
+        ["Anexos", "" if anexos else "nenhum"],
     ]
     tabela = [CAB_TABELA] + [[_celula(r.get(c, "")) if not c.startswith("Total") else "" for c in CAB_TABELA]
                              for r in itens]
     # Tudo o que o fornecedor digita vai como RAW (texto não vira fórmula); só os totais são fórmulas.
     ws.update(cab, "A1", value_input_option="RAW")
+    if anexos:  # um link por coluna na linha "Anexos" (B16, C16...)
+        ws.update([[_hiperlink(nm, url) for nm, url in anexos]], f"B{len(cab)}", value_input_option="USER_ENTERED")
     ws.update(tabela, f"A{LINHA_TABELA}", value_input_option="RAW")
     formulas = [[f'=IF(G{i}="";"";F{i}*G{i})', f'=IF(H{i}="";"";F{i}*H{i})'] for i in range(ini, fim + 1)]
     ws.update(formulas, f"I{ini}:J{fim}", value_input_option="USER_ENTERED")
@@ -177,9 +187,11 @@ def gravar_resposta(tipo_row, forn, itens):
 
     linha = {"enviado_em": momento, "tipo": tipo, "aba": aba, **{k: forn[k] for k in forn},
              "itens_cotados": cotados, "total_com_impostos": round(total_com, 2),
-             "total_sem_cbs_ibs": round(total_sem, 2)}
+             "total_sem_cbs_ibs": round(total_sem, 2),
+             "anexos": "\n".join(f"{nm} | {url}" for nm, url in anexos)}
     valores = [_celula(linha.get(c, "")) for c in COLUNAS["RESPOSTAS"]]
     wr = sh.worksheet("RESPOSTAS")
+    wr.update([COLUNAS["RESPOSTAS"]], "A1", value_input_option="RAW")  # garante a coluna "anexos" no cabeçalho
     if len(ja):
         todas = wr.get_all_values()
         n_linha = next(i for i, r in enumerate(todas[1:], start=2)

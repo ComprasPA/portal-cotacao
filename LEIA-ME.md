@@ -47,6 +47,23 @@ python -m streamlit run app.py --server.port 8512
 2. Em **Settings → Secrets**, cole o conteúdo de `.streamlit/secrets.toml` (admin_senha, app_url, planilha_id e [gcp_service_account]).
 3. Troque `app_url` pelo endereço definitivo do app. Os links mostrados na aba Links são montados a partir dele.
 
+## Anexos dos fornecedores (Google Drive)
+
+O campo "4. Anexos" só aparece na página depois desta configuração, feita uma única vez:
+
+1. No console do Google Cloud, use o mesmo projeto da conta de serviço e ative a **Google Drive API**.
+2. Em **Tela de consentimento OAuth**, escolha o tipo **Interno** (conta da empresa). Assim a autorização não expira.
+3. Em **Credenciais → Criar credenciais → ID do cliente OAuth**, escolha o tipo **App para computador**, baixe o JSON e salve na pasta do portal como `client_secret.json`. O `.gitignore` já ignora esse arquivo.
+4. Rode `python autorizar_google.py client_secret.json`, entre com a sua conta e autorize. O script cria a pasta **Portal de Cotação — Anexos** no seu Drive, completa o `secrets.toml` e copia o arquivo para a área de transferência.
+5. No Streamlit Cloud, abra o app e vá em **Settings → Secrets**. Apague o conteúdo, cole e salve.
+
+Como os anexos ficam guardados:
+
+- Os arquivos vão com o nome `RAZÃO SOCIAL - TIPO - arquivo original`.
+- O link de cada anexo fica na linha 16 da aba do fornecedor e na coluna `anexos` de RESPOSTAS.
+- Se o fornecedor reenviar a proposta sem anexar nada, os anexos anteriores continuam valendo.
+- Limites: até 5 arquivos de 10 MB cada (PDF, Excel, CSV, Word, JPG ou PNG).
+
 ## Convites aos fornecedores
 
 Os convites rodam no PC, pelo Outlook clássico, que precisa estar aberto.

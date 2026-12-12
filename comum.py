@@ -1,9 +1,18 @@
+import base64
+from pathlib import Path
+
 import streamlit as st
 
 CSS = """
 <style>
 [data-testid="stMainBlockContainer"], .block-container { padding-top: 4.5rem !important; max-width: 1300px; }
-.pc-topo { border-bottom: 2px solid var(--primary-color); padding-bottom: .6rem; margin-bottom: 1.2rem; }
+.pc-topo { border-bottom: 2px solid var(--primary-color); padding-bottom: .6rem; margin-bottom: 1.2rem;
+    display: flex; align-items: center; gap: 22px; }
+.pc-marca { display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding-right: 22px;
+    border-right: 1px solid rgba(128,128,128,.35); }
+.pc-marca img { height: 54px; width: auto; }
+.pc-marca span { font-size: 19px; font-weight: 800; line-height: 1.05; letter-spacing: .02em; color: var(--text-color); }
+@media (max-width: 640px) { .pc-topo { flex-direction: column; align-items: flex-start; gap: 10px; } .pc-marca { border-right: 0; padding-right: 0; } .pc-marca img { height: 42px; } }
 .pc-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .65; }
 .pc-titulo { font-size: 26px; font-weight: 800; margin: 0; }
 .pc-sub { font-size: 14px; opacity: .75; margin-top: 2px; }
@@ -27,9 +36,18 @@ def estilos():
     st.markdown(CSS, unsafe_allow_html=True)
 
 
+@st.cache_data
+def _logo(nome):
+    arq = Path(__file__).parent / "assets" / f"{nome}.png"
+    return base64.b64encode(arq.read_bytes()).decode() if arq.exists() else ""
+
+
 def cabecalho(titulo, sub="", eyebrow="Parente Andrade · Suprimentos"):
-    st.markdown(f'<div class="pc-topo"><div class="pc-eyebrow">{eyebrow}</div>'
-                f'<p class="pc-titulo">{titulo}</p><div class="pc-sub">{sub}</div></div>',
+    # símbolo PA em imagem + nome em texto, que segue a cor do tema (claro/escuro) sozinho
+    logo = _logo("pa")
+    img = f'<img src="data:image/png;base64,{logo}" alt="">' if logo else ""
+    st.markdown(f'<div class="pc-topo"><div class="pc-marca">{img}<span>PARENTE<br>ANDRADE</span></div><div><div class="pc-eyebrow">{eyebrow}</div>'
+                f'<p class="pc-titulo">{titulo}</p><div class="pc-sub">{sub}</div></div></div>',
                 unsafe_allow_html=True)
 
 

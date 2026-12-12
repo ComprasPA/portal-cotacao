@@ -62,11 +62,13 @@ def aba_respostas(resp):
     v["Aba"] = v.aba.map(lambda a: _url_aba(gids[a]) if a in gids else "")
     v["total_com_impostos"] = v.total_com_impostos.map(dados.num)
     v["total_sem_cbs_ibs"] = v.total_sem_cbs_ibs.map(dados.num)
+    v["n_anexos"] = v.anexos.map(lambda x: len([l for l in str(x).split("\n") if l.strip()]))
     cols = {"enviado_em": "Enviado em", "tipo": "Tipo", "razao_social": "Fornecedor", "cnpj": "CNPJ", "uf": "UF",
             "regime_tributario": "Regime tributário", "itens_cotados": "Itens", "total_com_impostos":
             "Total com impostos", "total_sem_cbs_ibs": "Total sem CBS/IBS", "cond_pagamento": "Pagamento",
             "prazo_entrega_dias": "Entrega (dias)", "frete": "Frete", "contato": "Contato", "email": "E-mail",
-            "telefone": "Telefone"}
+            "telefone": "Telefone", "n_anexos": "Anexos"}
+    st.caption("Os anexos (quando houver) ficam com link na linha 16 da aba de cada fornecedor.")
     st.dataframe(v[list(cols) + ["Aba"]].rename(columns=cols), hide_index=True, use_container_width=True,
                  column_config={"Aba": st.column_config.LinkColumn(display_text="abrir"),
                                 "Total com impostos": st.column_config.NumberColumn(format="R$ %.2f"),
