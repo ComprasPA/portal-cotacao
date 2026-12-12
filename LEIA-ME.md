@@ -47,15 +47,19 @@ python -m streamlit run app.py --server.port 8512
 2. Em **Settings → Secrets**, cole o conteúdo de `.streamlit/secrets.toml` (admin_senha, app_url, planilha_id e [gcp_service_account]).
 3. Troque `app_url` pelo endereço definitivo do app. Os links mostrados na aba Links são montados a partir dele.
 
-## Anexos dos fornecedores (Google Drive)
+## Anexos dos fornecedores (Google Drive via Apps Script)
 
-O campo "4. Anexos" só aparece na página depois desta configuração, feita uma única vez:
+Os anexos passam por um Apps Script da sua conta Google, o **Portal de Cotação — Anexos** (o código está em `apps_script/anexos.gs`). O script salva cada arquivo na pasta **Portal de Cotação — Anexos** do seu Drive e roda em seu nome, sem autorização que vença.
 
-1. No console do Google Cloud, use o mesmo projeto da conta de serviço e ative a **Google Drive API**.
-2. Em **Tela de consentimento OAuth**, escolha o tipo **Interno** (conta da empresa). Assim a autorização não expira.
-3. Em **Credenciais → Criar credenciais → ID do cliente OAuth**, escolha o tipo **App para computador**, baixe o JSON e salve na pasta do portal como `client_secret.json`. O `.gitignore` já ignora esse arquivo.
-4. Rode `python autorizar_google.py client_secret.json`, entre com a sua conta e autorize. O script cria a pasta **Portal de Cotação — Anexos** no seu Drive, completa o `secrets.toml` e copia o arquivo para a área de transferência.
-5. No Streamlit Cloud, abra o app e vá em **Settings → Secrets**. Apague o conteúdo, cole e salve.
+O campo "4. Anexos" só aparece na página quando os Secrets têm `anexos_url` (a URL do app da web) e `anexos_token` (o token que `configurar()` mostra no registro de execução).
+
+Para refazer a configuração:
+
+1. Em script.google.com, abra o projeto e rode `configurar` uma vez. Isso gera o token e a pasta.
+2. Vá em **Implantar → Nova implantação → App da Web**, com "Executar como: eu" e acesso "Qualquer pessoa".
+3. Coloque a URL e o token nos Secrets.
+
+Se trocar o código do script, faça **Implantar → Gerenciar implantações → editar → Nova versão**. Assim a URL continua a mesma.
 
 Como os anexos ficam guardados:
 

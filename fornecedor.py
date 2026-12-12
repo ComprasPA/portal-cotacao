@@ -214,9 +214,15 @@ def tela(codigo):
         linhas.append(d)
     with st.spinner("Enviando..."):
         links = []
-        for a in anexos:
-            nome = f"{forn['razao_social']} - {t.tipo} - {a.name}"  # razão social primeiro: pasta ordenada por fornecedor
-            links.append((a.name, arquivos.enviar(nome, a.getvalue())))
+        try:
+            for a in anexos:
+                nome = f"{forn['razao_social']} - {t.tipo} - {a.name}"  # razão social primeiro: pasta ordenada por fornecedor
+                links.append((a.name, arquivos.enviar(nome, a.getvalue())))
+        except Exception:
+            st.error("Não foi possível enviar os anexos. Tente de novo em instantes; se persistir, envie sem anexos "
+                     "e mande os arquivos por e-mail ao comprador.")
+            rodape()
+            return
         dados.gravar_resposta(t, forn, linhas, links)
     st.session_state["pc_ok"] = f"Proposta de {forn['razao_social']} recebida em {dados.agora()}. Obrigado!"
     st.rerun()
