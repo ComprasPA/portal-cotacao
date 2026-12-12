@@ -7,6 +7,7 @@ import streamlit as st
 
 import arquivos
 import dados
+import historico
 from comum import brl, cabecalho, rodape
 
 
@@ -200,6 +201,93 @@ def aba_equalizacao(tipos, itens, resp):
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
+def _pct(a, b):
+    return (a / b - 1) if pd.notna(a) and pd.notna(b) and b else None
+
+
+def aba_cotado_comprado(tipos, itens, resp):
+    st.caption("Menor preço cotado no portal × o que já pagamos, pelo histórico de pedidos do SGC "
+               f"([aba Pedidos do FOLLOW UP]({historico.URL_FOLLOW}); pedidos excluídos, rejeitados ou com erro "
+               "ficam fora). A comparação usa o preço **com impostos**, que é o valor da nota, igual ao histórico; "
+               "o preço sem CBS e IBS aparece ao lado só como referência.")
+    tipo = st.selectbox("Tipo de material", tipos.tipo, key="cc_tipo")
+    it = itens[itens.tipo == tipo].copy()
+    it["Item"] = it["item"].map(lambda v: int(dados.num(v) or 0))
+    it["Qtd prevista"] = it.qtd_periodo.map(dados.num)
+    it = it.sort_values("Item").set_index("cod")
+
+    # menor preço cotado (com impostos) e o preço sem CBS/IBS do mesmo fornecedor
+    r = resp[resp.tipo == tipo]
+    com, sem = {}, {}
+    for _, x in r.iterrows():
+        p = dados.ler_resposta(x.aba)
+        if not p.empty:
+            p = p.set_index("cod")
+            com[x.razao_social], sem[x.razao_social] = p.preco, p.liquido
+    tab = it[["Item", "descricao", "um", "Qtd prevista"]].rename(columns={"descricao": "Descrição", "um": "UM"})
+    tab["Menor cotado"], tab["Fornecedor cotação"], tab["Cotado sem CBS/IBS"] = None, "", None
+    if com:
+        pc = pd.DataFrame(com).reindex(tab.index).apply(pd.to_numeric, errors="coerce")
+        ps = pd.DataFrame(sem).reindex(tab.index).apply(pd.to_numeric, errors="coerce")
+        tab["Menor cotado"] = pc.min(axis=1)
+        tab["Fornecedor cotação"] = [row.idxmin() if row.notna().any() else "" for _, row in pc.iterrows()]
+        tab["Cotado sem CBS/IBS"] = [ps.at[c, f] if f else None for c, f in zip(tab.index, tab["Fornecedor cotação"])]
+
+    try:
+        h = historico.resumo(tab.index)
+    except Exception as e:
+        st.error(f"Não consegui ler o histórico do SGC: {e}")
+        return
+    tab = tab.join(h)
+    tab["Var. vs último"] = [_pct(a, b) for a, b in zip(tab["Menor cotado"], tab["Último pago"])]
+    tab["Var. vs médio"] = [_pct(a, b) for a, b in zip(tab["Menor cotado"], tab["Médio pago"])]
+    tab["Diferença no período"] = (tab["Menor cotado"] - tab["Médio pago"]) * tab["Qtd prevista"]
+
+    ok = tab["Menor cotado"].notna() & tab["Médio pago"].notna()
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Itens com cotação", f"{int(tab['Menor cotado'].notna().sum())} de {len(tab)}")
+    m2.metric("Itens com histórico", f"{int(tab['Médio pago'].notna().sum())} de {len(tab)}")
+    if ok.any():
+        cot = float((tab["Menor cotado"] * tab["Qtd prevista"])[ok].sum())
+        hist = float((tab["Médio pago"] * tab["Qtd prevista"])[ok].sum())
+        m3.metric("Período pelo menor cotado", brl(cot), f"{(cot / hist - 1) * 100:+.1f}% vs médio pago",
+                  delta_color="inverse")
+        m4.metric("Mais baratos que o último pago", f"{int((tab['Var. vs último'] < 0).sum())} de {int(ok.sum())}")
+    else:
+        m3.metric("Período pelo menor cotado", "—")
+        m4.metric("Mais baratos que o último pago", "—")
+    if not com:
+        st.info("Ainda não há respostas para este tipo: a tabela mostra só o histórico de compras por enquanto.")
+
+    tab = tab.reset_index().rename(columns={"cod": "Código"})
+    cols = ["Item", "Código", "Descrição", "UM", "Qtd prevista", "Menor cotado", "Fornecedor cotação",
+            "Cotado sem CBS/IBS", "Último pago", "Data últ.", "Fornecedor últ.", "Médio pago", "Menor pago",
+            "Maior pago", "Var. vs último", "Var. vs médio", "Diferença no período", "Pedidos", "Período"]
+    tab = tab[cols]
+    cfg = {c: st.column_config.NumberColumn(format="R$ %.2f") for c in
+           ["Menor cotado", "Cotado sem CBS/IBS", "Último pago", "Médio pago", "Menor pago", "Maior pago",
+            "Diferença no período"]}
+    cfg.update({c: st.column_config.NumberColumn(format="%.1f%%") for c in ["Var. vs último", "Var. vs médio"]})
+    cfg["Qtd prevista"] = st.column_config.NumberColumn(format="%d")
+    vis = tab.copy()
+    vis[["Var. vs último", "Var. vs médio"]] = vis[["Var. vs último", "Var. vs médio"]].astype(float) * 100
+
+    def cor(v):
+        if pd.isna(v):
+            return ""
+        return "color: #2EA043; font-weight: 600" if v < 0 else ("color: #E5534B; font-weight: 600" if v > 0 else "")
+    st.dataframe(vis.style.map(cor, subset=["Var. vs último", "Var. vs médio", "Diferença no período"]),
+                 hide_index=True, width="stretch", column_config=cfg, height=min(36 * (len(vis) + 1) + 4, 640))
+    st.caption("Verde = cotação abaixo do que pagamos; vermelho = acima. Diferença no período = (menor cotado − "
+               "médio pago) × qtd prevista; negativo é economia. Item sem histórico não teve pedido no SGC.")
+
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as w:
+        tab.to_excel(w, sheet_name="Cotado x Comprado", index=False)
+    st.download_button("Baixar comparação (Excel)", buf.getvalue(), f"cotado_x_comprado_{tipo}.xlsx",
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 def tela():
     if not _login():
         return
@@ -211,7 +299,7 @@ def tela():
     c.link_button("Planilha base", f"https://docs.google.com/spreadsheets/d/{st.secrets['planilha_id']}",
                   width="stretch")
     tipos, itens, resp = dados.ler("TIPOS"), dados.ler("ITENS"), dados.ler("RESPOSTAS")
-    t1, t2, t3, t4 = st.tabs(["Links", "Convidados", "Respostas", "Equalização"])
+    t1, t2, t3, t4, t5 = st.tabs(["Links", "Convidados", "Respostas", "Equalização", "Cotado x Comprado"])
     with t1:
         aba_links(tipos, itens, resp)
     with t2:
@@ -220,4 +308,6 @@ def tela():
         aba_respostas(resp)
     with t4:
         aba_equalizacao(tipos, itens, resp)
+    with t5:
+        aba_cotado_comprado(tipos, itens, resp)
     rodape()

@@ -13,6 +13,7 @@ A área do comprador é o endereço sem `?c=`, com senha. Tem três abas:
 - **Links:** os links por tipo e o texto do convite.
 - **Respostas:** quem respondeu, com link para a aba de cada um.
 - **Equalização:** compara por preço sem CBS/IBS ou com impostos e exporta para Excel.
+- **Cotado x Comprado:** compara o menor preço cotado de cada item, com impostos, com o histórico de pedidos do SGC (aba Pedidos do FOLLOW UP). Mostra o último preço pago e o preço médio, o menor e o maior pago, a variação e a diferença no período. Exporta para Excel. O histórico fica em cache por 1 hora.
 
 ## Planilha base
 

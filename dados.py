@@ -43,13 +43,18 @@ def agora():
 
 
 @st.cache_resource
-def planilha():
+def cliente():
     import gspread
     from google.oauth2.service_account import Credentials
     creds = Credentials.from_service_account_info(
         dict(st.secrets["gcp_service_account"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets"])
-    return gspread.authorize(creds).open_by_key(st.secrets["planilha_id"])
+    return gspread.authorize(creds)
+
+
+@st.cache_resource
+def planilha():
+    return cliente().open_by_key(st.secrets["planilha_id"])
 
 
 def _valores(aba):
