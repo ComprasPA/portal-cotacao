@@ -5,6 +5,7 @@ import re
 import pandas as pd
 import streamlit as st
 
+import arquivos
 import dados
 from comum import brl, cabecalho, rodape
 
@@ -68,7 +69,8 @@ def aba_respostas(resp):
             "Total com impostos", "total_sem_cbs_ibs": "Total sem CBS/IBS", "cond_pagamento": "Pagamento",
             "prazo_entrega_dias": "Entrega (dias)", "frete": "Frete", "contato": "Contato", "email": "E-mail",
             "telefone": "Telefone", "n_anexos": "Anexos"}
-    st.caption("Os anexos (quando houver) ficam com link na linha 16 da aba de cada fornecedor.")
+    st.caption(f"Os anexos (quando houver) ficam com link na linha 16 da aba de cada fornecedor e todos juntos na "
+               f"[pasta de anexos do Drive]({arquivos.pasta_url()}).")
     st.dataframe(v[list(cols) + ["Aba"]].rename(columns=cols), hide_index=True, use_container_width=True,
                  column_config={"Aba": st.column_config.LinkColumn(display_text="abrir"),
                                 "Total com impostos": st.column_config.NumberColumn(format="R$ %.2f"),
@@ -202,8 +204,12 @@ def tela():
     if not _login():
         return
     cabecalho("Portal de Cotação", "Links por tipo de material, respostas e equalização")
-    if st.button("Atualizar dados"):
+    a, b, c, _ = st.columns([1, 1.3, 1.2, 3])
+    if a.button("Atualizar dados", width="stretch"):
         dados.limpar_cache()
+    b.link_button("Pasta de anexos (Drive)", arquivos.pasta_url(), width="stretch")
+    c.link_button("Planilha base", f"https://docs.google.com/spreadsheets/d/{st.secrets['planilha_id']}",
+                  width="stretch")
     tipos, itens, resp = dados.ler("TIPOS"), dados.ler("ITENS"), dados.ler("RESPOSTAS")
     t1, t2, t3, t4 = st.tabs(["Links", "Convidados", "Respostas", "Equalização"])
     with t1:

@@ -18,6 +18,15 @@ PASTA_LOCAL = Path(__file__).parent / "dados_local" / "anexos"
 TIPOS = ["pdf", "xlsx", "xls", "csv", "docx", "doc", "jpg", "jpeg", "png"]
 MAX_ARQUIVOS = 5
 MAX_MB = 10
+# pasta privada do dono do script (só ele abre); pode ser trocada por anexos_pasta_url nos Secrets
+PASTA_URL = "https://drive.google.com/drive/folders/1FPLKRnhBFworym8n1mI1WLodXUsarAGO"
+
+
+def pasta_url():
+    try:
+        return st.secrets.get("anexos_pasta_url", PASTA_URL)
+    except Exception:
+        return PASTA_URL
 
 
 def modo():
