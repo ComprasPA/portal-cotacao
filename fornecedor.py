@@ -120,6 +120,7 @@ def tela(codigo):
     ro = {"disabled": True}
     ed = st.data_editor(
         base, hide_index=True, width="stretch", key=f"grade_{t.codigo}",
+        placeholder=" ",  # célula vazia fica em branco (sem "None")
         row_height=ALTURA_LINHA,  # linha alta: a descrição longa quebra em até 4 linhas dentro da célula
         height=min(ALTURA_LINHA * len(base) + 40, 680),
         column_config={
