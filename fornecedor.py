@@ -133,6 +133,11 @@ def tela(codigo):
             "Marca / modelo": st.column_config.TextColumn(max_chars=60),
             "Observação": st.column_config.TextColumn(max_chars=200),
         })
+    with st.expander("Ver a descrição completa de cada item"):
+        linhas = "".join(f"<tr><td>{int(i)}</td><td>{esc(c)}</td><td>{esc(d)}</td><td>{esc(u)}</td></tr>"
+                         for i, c, d, u in zip(itens.item_n, itens.cod, itens.descricao, itens.um))
+        st.markdown(f'<table class="pc-desc"><thead><tr><th>Item</th><th>Código</th><th>Descrição completa</th>'
+                    f'<th>UM</th></tr></thead><tbody>{linhas}</tbody></table>', unsafe_allow_html=True)
     com = ed[P_COM].fillna(0)
     sem = ed[P_SEM].fillna(0)
     qtd = ed["Qtd prevista"].fillna(0)

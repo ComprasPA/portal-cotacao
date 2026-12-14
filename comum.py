@@ -19,6 +19,11 @@ CSS = """
 .pc-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 20px; }
 .pc-rot { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .6; }
 .pc-val { font-size: 14px; font-weight: 600; }
+.pc-desc { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pc-desc th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; opacity: .65;
+    border-bottom: 1px solid rgba(128,128,128,.35); padding: 6px 8px; }
+.pc-desc td { border-bottom: 1px solid rgba(128,128,128,.18); padding: 6px 8px; vertical-align: top; }
+.pc-desc td:nth-child(2) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pc-caixa { border: 1px solid rgba(128,128,128,.3); border-radius: 10px; padding: 14px 18px; margin: 8px 0 16px; }
 .custom-footer-block { text-align: center; margin-top: 60px; border-top: 1px solid rgba(128,128,128,.3);
     padding: 24px 0; font-size: 13px; font-weight: 600; opacity: .7; }

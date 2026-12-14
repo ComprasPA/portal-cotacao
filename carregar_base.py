@@ -46,6 +46,8 @@ def main(linhas):
     ws_t, ws_i = abas["TIPOS"], abas["ITENS"]
     tipos = {r[1]: r for r in ws_t.get_all_values()[1:] if len(r) > 1 and r[1]}
     itens = [r for r in ws_i.get_all_values()[1:] if r and r[0]]
+    # descrição completa já gravada (python descricoes.py) não volta para o resumo do estudo
+    desc_atual = {str(r[2]).strip().zfill(10): r[3] for r in itens if len(r) > 3 and r[3]}
     for linha in linhas:
         d = json.loads((SAIDA / f"{linha}_itens_contrato.json").read_text(encoding="utf-8"))
         tipo = TIPOS[linha]
@@ -55,7 +57,8 @@ def main(linhas):
                        atual[6] if atual and atual[6] else INSTRUCOES]
         itens = [r for r in itens if r[0] != tipo]
         for x in d["itens"]:
-            itens.append([tipo, x["item"], str(x["cod"]).zfill(10), x["descricao"], x["ref"], x["um"], x["qtd6"],
+            cod = str(x["cod"]).zfill(10)
+            itens.append([tipo, x["item"], cod, desc_atual.get(cod, x["descricao"]), x["ref"], x["um"], x["qtd6"],
                           round(x["qtd6"] / 6, 1), x["preco_medio"], x["preco_alvo"] or "", x["curva"]])
         print(f"{tipo}: {len(d['itens'])} itens")
     ws_t.batch_clear(["A2:Z"])
