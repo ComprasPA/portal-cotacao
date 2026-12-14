@@ -12,6 +12,7 @@ from dados import P_COM, P_SEM, REGIMES
 
 UFS = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR",
        "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"]
+ALTURA_LINHA = 84  # px por linha na tabela de preços (cabe a descrição completa em até 4 linhas)
 FRETES = ["CIF (frete incluso)", "FOB (frete por conta do comprador)"]
 
 # dados de faturamento do comprador, mostrados ao fornecedor para calcular impostos e frete
@@ -118,12 +119,13 @@ def tela(codigo):
     })
     ro = {"disabled": True}
     ed = st.data_editor(
-        base, hide_index=True, use_container_width=True, key=f"grade_{t.codigo}",
-        height=min(38 * (len(base) + 1) + 4, 620),
+        base, hide_index=True, width="stretch", key=f"grade_{t.codigo}",
+        row_height=ALTURA_LINHA,  # linha alta: a descrição longa quebra em até 4 linhas dentro da célula
+        height=min(ALTURA_LINHA * len(base) + 40, 680),
         column_config={
             "Item": st.column_config.NumberColumn(width="small", **ro),
-            "Código": st.column_config.TextColumn(width="small", **ro),
-            "Descrição": st.column_config.TextColumn(width="large", **ro),
+            "Código": st.column_config.TextColumn(width=105, **ro),
+            "Descrição": st.column_config.TextColumn(width=440, **ro),
             "Ref. fabricante": st.column_config.TextColumn(**ro),
             "UM": st.column_config.TextColumn(width="small", **ro),
             "Média / mês": st.column_config.NumberColumn(format="%.1f", **ro),

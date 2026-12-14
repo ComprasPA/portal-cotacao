@@ -5,7 +5,7 @@ import streamlit as st
 
 CSS = """
 <style>
-[data-testid="stMainBlockContainer"], .block-container { padding-top: 4.5rem !important; max-width: 1300px; }
+[data-testid="stMainBlockContainer"], .block-container { padding-top: 4.5rem !important; max-width: 100%; padding-left: 2.5rem; padding-right: 2.5rem; }
 .pc-topo { border-bottom: 2px solid var(--primary-color); padding-bottom: .6rem; margin-bottom: 1.2rem;
     display: flex; align-items: center; gap: 22px; }
 .pc-marca { display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding-right: 22px;
