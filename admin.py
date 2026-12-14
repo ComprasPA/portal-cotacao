@@ -4,6 +4,7 @@ import re
 
 import pandas as pd
 import streamlit as st
+from openpyxl.utils import get_column_letter
 
 import arquivos
 import dados
@@ -39,7 +40,7 @@ def aba_links(tipos, itens, resp):
         linhas.append({"Tipo": t.tipo, "Título": t.titulo, "Período": t.periodo, "Status": t.status or "Aberta",
                        "Prazo": t.prazo, "Itens": int((itens.tipo == t.tipo).sum()),
                        "Respostas": int((resp.tipo == t.tipo).sum()), "Link": f"{base}/?c={t.codigo}"})
-    st.dataframe(pd.DataFrame(linhas), hide_index=True, use_container_width=True,
+    st.dataframe(pd.DataFrame(linhas), hide_index=True, width="stretch",
                  column_config={"Link": st.column_config.LinkColumn(width="large")})
     st.markdown(f"[Abrir a planilha]({_url_aba(0).split('#')[0]})")
 
@@ -72,7 +73,7 @@ def aba_respostas(resp):
             "telefone": "Telefone", "n_anexos": "Anexos"}
     st.caption(f"Os anexos (quando houver) ficam com link na linha 16 da aba de cada fornecedor e todos juntos na "
                f"[pasta de anexos do Drive]({arquivos.pasta_url()}).")
-    st.dataframe(v[list(cols) + ["Aba"]].rename(columns=cols), hide_index=True, use_container_width=True,
+    st.dataframe(v[list(cols) + ["Aba"]].rename(columns=cols), hide_index=True, width="stretch",
                  column_config={"Aba": st.column_config.LinkColumn(display_text="abrir"),
                                 "Total com impostos": st.column_config.NumberColumn(format="R$ %.2f"),
                                 "Total sem CBS/IBS": st.column_config.NumberColumn(format="R$ %.2f")})
@@ -123,9 +124,12 @@ def aba_convidados(tipos, resp):
     cols = {"fornecedor": "Fornecedor", "cnpj": "CNPJ", "email": "E-mail", "situacao": "Situação",
             "enviado_em": "E-mail enviado em", "Recebeu": "Recebeu", "Respondeu": "Respondeu",
             "Respondido em": "Respondido em", "ultimo_pedido": "Último pedido"}
-    st.dataframe(v[list(cols)].rename(columns=cols), hide_index=True, use_container_width=True)
+    st.dataframe(v[list(cols)].rename(columns=cols), hide_index=True, width="stretch")
     if len(fora):
         st.caption("Responderam sem estar na lista de convidados: " + ", ".join(fora.razao_social))
+
+
+LARG_FORN = 180  # px das colunas de preço de cada fornecedor no mapa de equalização
 
 
 def aba_equalizacao(tipos, itens, resp):
@@ -175,7 +179,7 @@ def aba_equalizacao(tipos, itens, resp):
                     "Total itens cotados": float((it[f] * it.Qtd).sum()),
                     "Total cesto comum": float((it[f] * it.Qtd)[comum].sum()) if comum.any() else None,
                     "Pagamento": x.cond_pagamento, "Entrega (dias)": x.prazo_entrega_dias, "Frete": x.frete})
-    st.dataframe(pd.DataFrame(res), hide_index=True, use_container_width=True,
+    st.dataframe(pd.DataFrame(res), hide_index=True, width="stretch",
                  column_config={c: st.column_config.NumberColumn(format="R$ %.2f")
                                 for c in ["Total itens cotados", "Total cesto comum"]})
     if comum.any():
@@ -187,14 +191,19 @@ def aba_equalizacao(tipos, itens, resp):
                  "Melhor fornecedor", "Valor no período (menor)"]]
     moeda = {c: st.column_config.NumberColumn(format="R$ %.2f")
              for c in ["Preço médio hist.", *fs, "Menor preço", "Valor no período (menor)"]}
+    moeda.update({f: st.column_config.NumberColumn(format="R$ %.2f", width=LARG_FORN, help=f) for f in fs})
     moeda["Qtd"] = st.column_config.NumberColumn(format="%d")
     st.dataframe(mapa.style.highlight_min(subset=fs, axis=1, props="background-color: rgba(46,160,67,.28);"),
-                 hide_index=True, use_container_width=True, column_config=moeda,
+                 hide_index=True, width="stretch", column_config=moeda,
                  height=min(36 * (len(mapa) + 1) + 4, 640))
 
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as w:
         mapa.to_excel(w, sheet_name="Equalização", index=False)
+        ws = w.sheets["Equalização"]
+        for i, c in enumerate(mapa.columns, 1):  # colunas de preço dos fornecedores com largura 18
+            if c in fs:
+                ws.column_dimensions[get_column_letter(i)].width = 18
         pd.DataFrame(res).to_excel(w, sheet_name="Resumo", index=False)
         pd.DataFrame(marcas).assign(Código=it.index).to_excel(w, sheet_name="Marcas", index=False)
     st.download_button("Baixar equalização (Excel)", buf.getvalue(), f"equalizacao_{tipo}.xlsx",
