@@ -1,7 +1,7 @@
 """Página do fornecedor para a revisão de preços (?r=token).
 
 Mostra a proposta que ele enviou, o preço que a Parente Andrade solicita e, nos itens que ele já nos
-forneceu, o último preço praticado, que é o teto. O fornecedor informa a nova proposta item a item.
+forneceu, o último preço praticado é o teto (validado, sem coluna na tela). O fornecedor informa a nova proposta item a item.
 """
 from datetime import datetime
 
@@ -52,8 +52,8 @@ def tela(token):
         '<div class="pc-caixa">Obrigado pela proposta. Para fecharmos o fornecimento, pedimos a revisão dos preços '
         'abaixo. Para cada item, informe a <b>nova proposta</b> com impostos e sem CBS e IBS. '
         '<b>Item em branco mantém o preço da proposta original.</b><br><br>'
-        'Nos itens que vocês já nos forneceram, aparece o <b>último preço praticado</b>: o preço do contrato não pode '
-        'ficar acima dele. A nova proposta também não pode ser maior que a proposta original. '
+        'Nos itens que vocês já nos forneceram, o preço do contrato não pode ficar acima do <b>último preço '
+        'praticado</b> à Parente Andrade. A nova proposta também não pode ser maior que a proposta original. '
         'Informe a marca onde ela ainda não foi informada.</div>', unsafe_allow_html=True)
     if str(r.status).strip() == "Respondida":
         st.info(f"Recebemos uma resposta em {r.respondido_em}. Se enviar de novo, a nova resposta substitui a anterior.")
@@ -70,8 +70,6 @@ def tela(token):
         "UM": it.um.values,
         "Qtd prevista": num("qtd"),
         "Sua proposta (R$)": num("preco_proposto"),
-        "Último preço praticado": [f"{brl(dados.num(p))} ({ref})" if dados.num(p) else ""
-                                   for p, ref in zip(it.ult_praticado, it.ult_ref)],
         "Preço solicitado (R$)": num("preco_solicitado"),
         "Solicitação": it.solicitacao.values,
         NOVA_COM: pd.Series(num("nova_com"), dtype="float64"),
@@ -90,7 +88,6 @@ def tela(token):
             "UM": st.column_config.TextColumn(width="small", **ro),
             "Qtd prevista": st.column_config.NumberColumn(format="%d", **ro),
             "Sua proposta (R$)": st.column_config.NumberColumn(format="%.2f", **ro),
-            "Último preço praticado": st.column_config.TextColumn(width=170, **ro),
             "Preço solicitado (R$)": st.column_config.NumberColumn(format="%.2f", **ro),
             "Solicitação": st.column_config.TextColumn(width=150, **ro),
             NOVA_COM: st.column_config.NumberColumn(min_value=0.0, step=0.01, format="%.2f"),
