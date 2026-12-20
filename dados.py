@@ -28,6 +28,12 @@ COLUNAS = {
                   "cond_pagamento", "prazo_entrega_dias", "validade_dias", "frete", "obs", "anexos"],
     "CONVITES": ["tipo", "fornecedor", "cnpj", "email", "situacao", "rascunho_em", "enviado_em", "ultimo_pedido",
                  "valor_comprado"],
+    # rodada de revisão de preços: um link (?r=token) por fornecedor
+    "REVISOES": ["token", "tipo", "aba_resposta", "razao_social", "cnpj", "criado_em", "prazo", "status",
+                 "respondido_em", "respondido_por", "total_proposto", "total_solicitado", "total_revisado", "obs"],
+    "REVISAO_ITENS": ["token", "item", "cod", "descricao", "um", "qtd", "preco_proposto", "marca_proposta",
+                      "ult_praticado", "ult_ref", "preco_solicitado", "solicitacao", "nova_com", "nova_sem",
+                      "nova_marca", "nova_obs"],
 }
 LINHA_TABELA = 17  # cabeçalho da tabela de itens na aba do fornecedor
 P_COM = "Preço unit. com impostos (R$)"
@@ -78,7 +84,7 @@ def ler(aba):
     cols = COLUNAS[aba]
     linhas = [(list(r) + [""] * len(cols))[:len(cols)] for r in v[1:] if any(str(x).strip() for x in r)]
     df = pd.DataFrame(linhas, columns=cols)
-    for c in ["codigo", "tipo", "cod", "cnpj", "aba"]:
+    for c in ["codigo", "tipo", "cod", "cnpj", "aba", "token"]:
         if c in df.columns:
             df[c] = df[c].astype(str).str.strip()
     if "cod" in df.columns:
@@ -232,3 +238,66 @@ def ler_resposta(aba):
 
 def gid_abas():
     return {w.title: w.id for w in planilha().worksheets()}
+
+
+# ---------------------------------------------------------------- revisão de preços
+def _aba(nome):
+    """Aba fixa; cria com o cabeçalho se ainda não existir."""
+    import gspread
+    sh = planilha()
+    try:
+        return sh.worksheet(nome)
+    except gspread.WorksheetNotFound:
+        ws = sh.add_worksheet(title=nome, rows=200, cols=len(COLUNAS[nome]))
+        ws.update([COLUNAS[nome]], "A1", value_input_option="RAW")
+        ws.format("1:1", {"textFormat": {"bold": True}})
+        ws.freeze(rows=1)
+        return ws
+
+
+def criar_revisao(resp_row, itens, prazo=""):
+    """resp_row: linha de RESPOSTAS. itens: lista de dicts com as colunas de REVISAO_ITENS (sem token e nova_*).
+    Devolve o token do link ?r=."""
+    import secrets as _s
+    token = _s.token_urlsafe(8)
+    tot = lambda k: round(sum((num(i.get(k)) or 0) * (num(i["qtd"]) or 0) for i in itens), 2)
+    final_sol = round(sum(min(num(i["preco_solicitado"]) or num(i["preco_proposto"]) or 0,
+                              num(i["preco_proposto"]) or 0) * (num(i["qtd"]) or 0) for i in itens), 2)
+    linha = {"token": token, "tipo": resp_row["tipo"], "aba_resposta": resp_row["aba"],
+             "razao_social": resp_row["razao_social"], "cnpj": resp_row["cnpj"], "criado_em": agora(),
+             "prazo": prazo, "status": "Aguardando", "total_proposto": tot("preco_proposto"),
+             "total_solicitado": final_sol}
+    _aba("REVISOES").append_rows([[_celula(linha.get(c, "")) for c in COLUNAS["REVISOES"]]], value_input_option="RAW")
+    _aba("REVISAO_ITENS").append_rows([[_celula({**i, "token": token}.get(c, "")) for c in COLUNAS["REVISAO_ITENS"]]
+                                        for i in itens], value_input_option="RAW")
+    limpar_cache()
+    return token
+
+
+def gravar_revisao(token, respostas, quem, obs=""):
+    """respostas: {cod: (nova_com, nova_sem, nova_marca, nova_obs)}. Grava nas linhas do token e fecha a revisão."""
+    wi = _aba("REVISAO_ITENS")
+    v = wi.get_all_values()
+    cab = v[0]
+    c_ini = cab.index("nova_com") + 1
+    upd, total = [], 0.0
+    for n, r in enumerate(v[1:], start=2):
+        r = (r + [""] * len(cab))[:len(cab)]
+        if r[0].strip() != token:
+            continue
+        cod = cod10(r[cab.index("cod")])
+        com, sem, marca, ob = respostas.get(cod, ("", "", "", ""))
+        upd.append({"range": f"{_col(c_ini)}{n}:{_col(c_ini + 3)}{n}", "values": [[_celula(com), _celula(sem), marca, ob]]})
+        final = num(com) or num(r[cab.index("preco_proposto")]) or 0
+        total += final * (num(r[cab.index("qtd")]) or 0)
+    if upd:
+        wi.batch_update(upd, value_input_option="RAW")
+    wr = _aba("REVISOES")
+    v = wr.get_all_values()
+    cab = v[0]
+    n = next(i for i, r in enumerate(v[1:], start=2) if r and r[0].strip() == token)
+    for campo, valor in {"status": "Respondida", "respondido_em": agora(), "respondido_por": quem,
+                         "total_revisado": round(total, 2), "obs": obs}.items():
+        wr.update([[_celula(valor)]], f"{_col(cab.index(campo) + 1)}{n}", value_input_option="RAW")
+    limpar_cache()
+    return round(total, 2)

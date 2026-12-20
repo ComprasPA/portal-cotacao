@@ -2,3 +2,6 @@
 dados_local/
 client_secret*.json
 __pycache__/
+
+# relatórios de análise (local, não publicar no repo público)
+analises/

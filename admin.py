@@ -210,6 +210,138 @@ def aba_equalizacao(tipos, itens, resp):
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
+# ---------------------------------------------------------------- revisão de preços
+SUSPEITO = 0.4  # preço abaixo de 40% do médio pago: provável unidade/embalagem diferente
+
+
+def sugerir_revisao(tipo, resp_row, itens, resp):
+    """Itens cotados pelo fornecedor com o preço a solicitar: o menor entre o médio pago, o menor preço válido de
+    outro fornecedor e o último preço que o próprio fornecedor nos cobrou (que também é teto)."""
+    it = itens[itens.tipo == tipo].copy()
+    it["Item"] = it["item"].map(lambda v: int(dados.num(v) or 0))
+    it["medio"] = it.preco_medio_hist.map(dados.num)
+    it = it.set_index("cod")
+    p = dados.ler_resposta(resp_row["aba"]).set_index("cod")
+    it["prop"] = pd.to_numeric(p.preco, errors="coerce").reindex(it.index)
+    it["marca"] = p.marca.reindex(it.index).fillna("")
+    outros = []
+    for _, x in resp[(resp.tipo == tipo) & (resp.aba != resp_row["aba"])].iterrows():
+        q = dados.ler_resposta(x.aba)
+        if len(q):
+            outros.append(pd.to_numeric(q.set_index("cod").preco, errors="coerce").reindex(it.index))
+    conc = pd.concat(outros, axis=1) if outros else pd.DataFrame(index=it.index)
+    conc = conc.where(conc.ge(it.medio * SUSPEITO, axis=0))
+    it["conc"] = conc.min(axis=1) if len(conc.columns) else None
+    ult = historico.ultimos_do_fornecedor(resp_row["razao_social"], list(it.index))
+    it["ult"] = [ult.get(c, (None, ""))[0] for c in it.index]
+    it["ult_ref"] = [ult.get(c, (None, ""))[1] for c in it.index]
+    it = it[it.prop > 0]
+    alvo = it[["medio", "conc", "ult"]].apply(pd.to_numeric, errors="coerce").min(axis=1)
+    linhas = []
+    for cod, r in it.sort_values("Item").iterrows():
+        a = alvo[cod]
+        if pd.notna(r.medio) and r.prop < r.medio * SUSPEITO:
+            sol, pedido = "Confirmar embalagem/unidade", None
+        elif pd.notna(a) and a < r.prop - 0.004:
+            sol, pedido = "Revisar preço", round(float(a), 2)
+        elif not str(r.marca).strip():
+            sol, pedido = "Informar marca", None
+        else:
+            sol, pedido = "Preço mantido", None
+        linhas.append({"Item": r.Item, "Código": cod, "Descrição": r.descricao, "UM": r.um,
+                       "Qtd": dados.num(r.qtd_periodo), "Proposto": float(r.prop), "Marca": r.marca,
+                       "Médio pago": r.medio, "Menor concorrente": r.conc,
+                       "Último do fornecedor": r.ult, "Ref. último": r.ult_ref,
+                       "Preço solicitado": pedido, "Solicitação": sol})
+    return pd.DataFrame(linhas)
+
+
+def aba_revisoes(tipos, itens, resp):
+    base = st.secrets.get("app_url", "").rstrip("/")
+    revs = dados.ler("REVISOES")
+    st.caption("Rodada de revisão de preços: cada fornecedor recebe um link próprio, vê a proposta dele, o preço "
+               "que pedimos e o último preço que ele já nos cobrou (que é o teto), e responde item a item.")
+    if len(revs):
+        v = revs.copy()
+        v["Link"] = base + "/?r=" + v.token
+        for c in ["total_proposto", "total_solicitado", "total_revisado"]:
+            v[c] = v[c].map(dados.num)
+        cols = {"tipo": "Tipo", "razao_social": "Fornecedor", "criado_em": "Criada em", "prazo": "Prazo",
+                "status": "Situação", "respondido_em": "Respondida em", "total_proposto": "Proposto",
+                "total_solicitado": "Solicitado", "total_revisado": "Revisado"}
+        st.dataframe(v[list(cols) + ["Link"]].rename(columns=cols), hide_index=True, width="stretch",
+                     column_config={"Link": st.column_config.LinkColumn(),
+                                    **{c: st.column_config.NumberColumn(format="R$ %.2f")
+                                       for c in ["Proposto", "Solicitado", "Revisado"]}})
+        escolha = st.selectbox("Ver revisão", v.token, format_func=lambda k: (
+            f"{v[v.token == k].iloc[0].tipo} · {v[v.token == k].iloc[0].razao_social}"), key="rv_ver")
+        it = dados.ler("REVISAO_ITENS")
+        it = it[it.token == escolha].copy()
+        num = lambda c: it[c].map(dados.num)
+        t = pd.DataFrame({"Item": it["item"].map(lambda x: int(dados.num(x) or 0)), "Código": it.cod,
+                          "Descrição": it.descricao, "UM": it.um, "Qtd": num("qtd"), "Proposto": num("preco_proposto"),
+                          "Último praticado": num("ult_praticado"), "Solicitado": num("preco_solicitado"),
+                          "Solicitação": it.solicitacao, "Revisado": num("nova_com"), "Revisado s/ CBS/IBS": num("nova_sem"),
+                          "Marca": [n or m for n, m in zip(it.nova_marca, it.marca_proposta)], "Obs. fornecedor": it.nova_obs})
+        t["Final"] = t.Revisado.fillna(t.Proposto)
+        alvo = t.Solicitado.fillna(t.Proposto)
+        t["Atendeu"] = ["Sim" if f <= a + 0.004 else "Não" for f, a in zip(t.Final, alvo)]
+        t["Falta (período)"] = ((t.Final - alvo).clip(lower=0) * t.Qtd).round(2)
+        t = t.sort_values("Item")
+        respondida = t.Revisado.notna().any() or str(v[v.token == escolha].iloc[0].status) == "Respondida"
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Proposto", brl(float((t.Proposto * t.Qtd).sum())))
+        m2.metric("Solicitado", brl(float((alvo.clip(upper=t.Proposto) * t.Qtd).sum())))
+        m3.metric("Revisado", brl(float((t.Final * t.Qtd).sum())) if respondida else "aguardando")
+        m4.metric("Itens que atenderam", f"{(t.Atendeu == 'Sim').sum()} de {len(t)}" if respondida else "—")
+        st.dataframe(t, hide_index=True, width="stretch", height=min(36 * (len(t) + 1) + 4, 640),
+                     column_config={**{c: st.column_config.NumberColumn(format="R$ %.2f") for c in
+                                       ["Proposto", "Último praticado", "Solicitado", "Revisado", "Revisado s/ CBS/IBS",
+                                        "Final", "Falta (período)"]},
+                                    "Qtd": st.column_config.NumberColumn(format="%d"),
+                                    "Descrição": st.column_config.TextColumn(width="large")})
+        buf = io.BytesIO()
+        t.to_excel(buf, index=False, sheet_name="Revisão")
+        st.download_button("Baixar revisão (Excel)", buf.getvalue(), f"revisao_{escolha}.xlsx",
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    st.subheader("Nova revisão")
+    tipo = st.selectbox("Tipo de material", tipos.tipo, key="rv_tipo")
+    r = resp[resp.tipo == tipo]
+    if r.empty:
+        st.info("Ainda não há respostas para este tipo.")
+        return
+    forn = st.selectbox("Fornecedor", r.razao_social, key="rv_forn")
+    rr = r[r.razao_social == forn].iloc[0]
+    prazo = st.text_input("Responder até (dd/mm/aaaa)", key="rv_prazo")
+    sug = sugerir_revisao(tipo, rr, itens, resp)
+    st.caption("Preço solicitado sugerido = o menor entre o médio pago, o menor preço válido de outro fornecedor e o "
+               "último preço que este fornecedor nos cobrou. Ajuste à vontade antes de criar o link.")
+    ro = {"disabled": True}
+    ed = st.data_editor(sug, hide_index=True, width="stretch", key=f"rv_sug_{rr.aba}",
+                        height=min(36 * (len(sug) + 1) + 4, 560),
+                        column_config={**{c: st.column_config.NumberColumn(format="R$ %.2f", **ro) for c in
+                                          ["Proposto", "Médio pago", "Menor concorrente", "Último do fornecedor"]},
+                                       "Preço solicitado": st.column_config.NumberColumn(format="R$ %.2f", min_value=0.0),
+                                       "Solicitação": st.column_config.SelectboxColumn(options=[
+                                           "Revisar preço", "Confirmar embalagem/unidade", "Informar marca", "Preço mantido"]),
+                                       **{c: st.column_config.Column(**ro) for c in
+                                          ["Item", "Código", "Descrição", "UM", "Qtd", "Marca", "Ref. último"]}})
+    sol = ed["Preço solicitado"].fillna(ed.Proposto).clip(upper=ed.Proposto)
+    a, b = st.columns(2)
+    a.metric("Proposto", brl(float((ed.Proposto * ed.Qtd).sum())))
+    b.metric("Solicitado", brl(float((sol * ed.Qtd).sum())))
+    if st.button("Criar link de revisão", type="primary"):
+        lst = [{"item": int(x.Item), "cod": x["Código"], "descricao": x["Descrição"], "um": x.UM, "qtd": x.Qtd,
+                "preco_proposto": x.Proposto, "marca_proposta": x.Marca,
+                "ult_praticado": x["Último do fornecedor"] if pd.notna(x["Último do fornecedor"]) else "",
+                "ult_ref": x["Ref. último"], "solicitacao": x["Solicitação"],
+                "preco_solicitado": x["Preço solicitado"] if pd.notna(x["Preço solicitado"]) else ""}
+               for _, x in ed.iterrows()]
+        token = dados.criar_revisao(rr, lst, prazo.strip())
+        st.success(f"Link criado: {base}/?r={token}")
+
+
 def _pct(a, b):
     return (a / b - 1) if pd.notna(a) and pd.notna(b) and b else None
 
@@ -308,7 +440,8 @@ def tela():
     c.link_button("Planilha base", f"https://docs.google.com/spreadsheets/d/{st.secrets['planilha_id']}",
                   width="stretch")
     tipos, itens, resp = dados.ler("TIPOS"), dados.ler("ITENS"), dados.ler("RESPOSTAS")
-    t1, t2, t3, t4, t5 = st.tabs(["Links", "Convidados", "Respostas", "Equalização", "Cotado x Comprado"])
+    t1, t2, t3, t4, t5, t6 = st.tabs(["Links", "Convidados", "Respostas", "Equalização", "Cotado x Comprado",
+                                      "Revisão de preços"])
     with t1:
         aba_links(tipos, itens, resp)
     with t2:
@@ -319,4 +452,6 @@ def tela():
         aba_equalizacao(tipos, itens, resp)
     with t5:
         aba_cotado_comprado(tipos, itens, resp)
+    with t6:
+        aba_revisoes(tipos, itens, resp)
     rodape()

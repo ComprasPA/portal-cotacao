@@ -49,3 +49,25 @@ def resumo(cods):
     cols = ["cod", "Último pago", "Data últ.", "Fornecedor últ.", "Médio pago", "Menor pago", "Maior pago",
             "Pedidos", "Qtd comprada", "Período"]
     return pd.DataFrame(linhas, columns=cols).set_index("cod")
+
+
+def _nome(s):
+    import re
+    import unicodedata
+    s = unicodedata.normalize("NFKD", str(s).upper()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Z0-9]", "", s)
+
+
+def ultimos_do_fornecedor(razao_social, cods):
+    """Último preço que o próprio fornecedor cobrou da Parente Andrade, por código: {cod: (preço, 'pedido N, dd/mm/aaaa')}.
+    O SGC não tem CNPJ na aba Pedidos, então o fornecedor é achado pelo nome (razão social sem pontuação)."""
+    df = pedidos()
+    alvo = _nome(razao_social)
+    if not alvo:
+        return {}
+    nomes = df.FORNECEDOR.map(_nome)
+    chave = alvo[:18]
+    df = df[(nomes == alvo) | nomes.str.startswith(chave)]
+    df = df[df.cod.isin({_cod(c) for c in cods})].sort_values("data")
+    return {c: (float(g.p.iloc[-1]), f"pedido {g.PEDIDO.iloc[-1]}, {g.data.iloc[-1]:%d/%m/%Y}")
+            for c, g in df.groupby("cod")}
