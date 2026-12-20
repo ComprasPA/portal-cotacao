@@ -281,7 +281,7 @@ def aba_revisoes(tipos, itens, resp):
         t = pd.DataFrame({"Item": it["item"].map(lambda x: int(dados.num(x) or 0)), "Código": it.cod,
                           "Descrição": it.descricao, "UM": it.um, "Qtd": num("qtd"), "Proposto": num("preco_proposto"),
                           "Último praticado": num("ult_praticado"), "Solicitado": num("preco_solicitado"),
-                          "Solicitação": it.solicitacao, "Revisado": num("nova_com"), "Revisado s/ CBS/IBS": num("nova_sem"),
+                          "Solicitação": it.solicitacao, "Revisado": num("nova_com"),
                           "Marca": [n or m for n, m in zip(it.nova_marca, it.marca_proposta)], "Obs. fornecedor": it.nova_obs})
         t["Final"] = t.Revisado.fillna(t.Proposto)
         alvo = t.Solicitado.fillna(t.Proposto)
@@ -296,7 +296,7 @@ def aba_revisoes(tipos, itens, resp):
         m4.metric("Itens que atenderam", f"{(t.Atendeu == 'Sim').sum()} de {len(t)}" if respondida else "—")
         st.dataframe(t, hide_index=True, width="stretch", height=min(36 * (len(t) + 1) + 4, 640),
                      column_config={**{c: st.column_config.NumberColumn(format="R$ %.2f") for c in
-                                       ["Proposto", "Último praticado", "Solicitado", "Revisado", "Revisado s/ CBS/IBS",
+                                       ["Proposto", "Último praticado", "Solicitado", "Revisado",
                                         "Final", "Falta (período)"]},
                                     "Qtd": st.column_config.NumberColumn(format="%d"),
                                     "Descrição": st.column_config.TextColumn(width="large")})

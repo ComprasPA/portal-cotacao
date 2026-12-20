@@ -12,8 +12,7 @@ import dados
 from comum import brl, cabecalho, esc, rodape
 
 ALTURA_LINHA = 84
-NOVA_COM = "Nova proposta com impostos (R$)"
-NOVA_SEM = "Nova proposta sem CBS e IBS (R$)"
+NOVA_COM = "Novo preço (R$)"
 
 
 def _vencida(prazo):
@@ -50,11 +49,11 @@ def tela(token):
 
     st.markdown(
         '<div class="pc-caixa">Obrigado pela proposta. Para fecharmos o fornecimento, pedimos a revisão dos preços '
-        'abaixo. Para cada item, informe a <b>nova proposta</b> com impostos e sem CBS e IBS. '
+        'abaixo. Para cada item, informe o <b>novo preço</b> na coluna "Novo preço (R$)". '
         '<b>Item em branco mantém o preço da proposta original.</b><br><br>'
         'Nos itens que vocês já nos forneceram, o preço do contrato não pode ficar acima do <b>último preço '
-        'praticado</b> à Parente Andrade. A nova proposta também não pode ser maior que a proposta original. '
-        'Informe a marca onde ela ainda não foi informada.</div>', unsafe_allow_html=True)
+        'praticado</b> à Parente Andrade. O novo preço também não pode ser maior que o da proposta original.'
+        '</div>', unsafe_allow_html=True)
     if str(r.status).strip() == "Respondida":
         st.info(f"Recebemos uma resposta em {r.respondido_em}. Se enviar de novo, a nova resposta substitui a anterior.")
 
@@ -73,8 +72,6 @@ def tela(token):
         "Preço solicitado (R$)": num("preco_solicitado"),
         "Solicitação": it.solicitacao.values,
         NOVA_COM: pd.Series(num("nova_com"), dtype="float64"),
-        NOVA_SEM: pd.Series(num("nova_sem"), dtype="float64"),
-        "Marca": [n or m for n, m in zip(it.nova_marca, it.marca_proposta)],
         "Observação": it.nova_obs.values,
     })
     ro = {"disabled": True}
@@ -91,8 +88,6 @@ def tela(token):
             "Preço solicitado (R$)": st.column_config.NumberColumn(format="%.2f", **ro),
             "Solicitação": st.column_config.TextColumn(width=150, **ro),
             NOVA_COM: st.column_config.NumberColumn(min_value=0.0, step=0.01, format="%.2f"),
-            NOVA_SEM: st.column_config.NumberColumn(min_value=0.0, step=0.01, format="%.2f"),
-            "Marca": st.column_config.TextColumn(max_chars=60),
             "Observação": st.column_config.TextColumn(max_chars=200),
         })
     with st.expander("Ver a descrição completa de cada item"):
@@ -108,7 +103,7 @@ def tela(token):
     m1, m2, m3 = st.columns(3)
     m1.metric("Sua proposta", brl(float((prop * qtd).sum())))
     m2.metric("Solicitado pela Parente Andrade", brl(float((sol.clip(upper=prop) * qtd).sum())))
-    m3.metric("Nova proposta", brl(float((nova * qtd).sum())))
+    m3.metric("Novo preço", brl(float((nova * qtd).sum())))
 
     a, b = st.columns([1, 2])
     quem = a.text_input("Seu nome *")
@@ -118,29 +113,17 @@ def tela(token):
         return
 
     ult = pd.Series([dados.num(v) for v in it.ult_praticado], index=ed.index)
-    com, sem = ed[NOVA_COM], ed[NOVA_SEM]
+    com = ed[NOVA_COM]
     erros = []
     if not quem.strip():
         erros.append("Informe o seu nome.")
     lista = lambda m: ", ".join(map(str, ed.Item[m]))
-    m = (com > 0) & ~(sem > 0)
-    if m.any():
-        erros.append(f"Informe o preço sem CBS e IBS nos itens {lista(m)}.")
-    m = ~(com > 0) & (sem > 0)
-    if m.any():
-        erros.append(f"Informe o preço com impostos nos itens {lista(m)}.")
-    m = (com > 0) & (sem > com)
-    if m.any():
-        erros.append(f"O preço sem CBS e IBS não pode ser maior que o com impostos (itens {lista(m)}).")
     m = (com > prop) & (prop > 0)
     if m.any():
-        erros.append(f"A nova proposta não pode ser maior que a proposta original (itens {lista(m)}).")
+        erros.append(f"O novo preço não pode ser maior que a proposta original (itens {lista(m)}).")
     m = ult.notna() & (nova > ult + 0.001)
     if m.any():
         erros.append(f"Preço acima do último preço praticado à Parente Andrade (itens {lista(m)}).")
-    m = ed.Marca.fillna("").str.strip() == ""
-    if m.any():
-        erros.append(f"Informe a marca dos itens {lista(m)}.")
     if erros:
         for e in erros:
             st.error(e)
@@ -150,8 +133,7 @@ def tela(token):
     respostas = {}
     for _, x in ed.iterrows():
         c = float(x[NOVA_COM]) if pd.notna(x[NOVA_COM]) and x[NOVA_COM] > 0 else ""
-        s = float(x[NOVA_SEM]) if pd.notna(x[NOVA_SEM]) and x[NOVA_SEM] > 0 else ""
-        respostas[dados.cod10(x["Código"])] = (c, s, (x["Marca"] or "").strip(), (x["Observação"] or "").strip())
+        respostas[dados.cod10(x["Código"])] = (c, "", "", (x["Observação"] or "").strip())
     with st.spinner("Enviando..."):
         total = dados.gravar_revisao(token, respostas, quem.strip(), obs.strip())
     st.session_state["rv_ok"] = f"Revisão recebida em {dados.agora()} (total {brl(total)}). Obrigado!"
