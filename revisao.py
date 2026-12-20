@@ -12,7 +12,7 @@ import dados
 from comum import brl, cabecalho, esc, rodape
 
 ALTURA_LINHA = 84
-NOVA_COM = "Novo preço (R$)"
+NOVA_COM = "Novo preço"
 
 
 def _vencida(prazo):
@@ -49,7 +49,7 @@ def tela(token):
 
     st.markdown(
         '<div class="pc-caixa">Obrigado pela proposta. Para fecharmos o fornecimento, pedimos a revisão dos preços '
-        'abaixo. Para cada item, informe o <b>novo preço</b> na coluna "Novo preço (R$)". '
+        'abaixo. Para cada item, informe o <b>novo preço</b> na coluna "Novo preço". '
         '<b>Item em branco mantém o preço da proposta original.</b><br><br>'
         'Nos itens que vocês já nos forneceram, o preço do contrato não pode ficar acima do <b>último preço '
         'praticado</b> à Parente Andrade. O novo preço também não pode ser maior que o da proposta original.'
@@ -68,8 +68,8 @@ def tela(token):
         "Descrição": it.descricao.values,
         "UM": it.um.values,
         "Qtd prevista": num("qtd"),
-        "Sua proposta (R$)": num("preco_proposto"),
-        "Preço solicitado (R$)": num("preco_solicitado"),
+        "Sua proposta": num("preco_proposto"),
+        "Preço solicitado": num("preco_solicitado"),
         "Solicitação": it.solicitacao.values,
         NOVA_COM: pd.Series(num("nova_com"), dtype="float64"),
         "Observação": it.nova_obs.values,
@@ -84,10 +84,10 @@ def tela(token):
             "Descrição": st.column_config.TextColumn(width=380, **ro),
             "UM": st.column_config.TextColumn(width="small", **ro),
             "Qtd prevista": st.column_config.NumberColumn(format="%d", **ro),
-            "Sua proposta (R$)": st.column_config.NumberColumn(format="%.2f", **ro),
-            "Preço solicitado (R$)": st.column_config.NumberColumn(format="%.2f", **ro),
+            "Sua proposta": st.column_config.NumberColumn(format="R$ %.2f", **ro),
+            "Preço solicitado": st.column_config.NumberColumn(format="R$ %.2f", **ro),
             "Solicitação": st.column_config.TextColumn(width=150, **ro),
-            NOVA_COM: st.column_config.NumberColumn(min_value=0.0, step=0.01, format="%.2f"),
+            NOVA_COM: st.column_config.NumberColumn(min_value=0.0, step=0.01, format="R$ %.2f"),
             "Observação": st.column_config.TextColumn(max_chars=200),
         })
     with st.expander("Ver a descrição completa de cada item"):
@@ -97,8 +97,8 @@ def tela(token):
                     f'<th>UM</th></tr></thead><tbody>{linhas}</tbody></table>', unsafe_allow_html=True)
 
     qtd = ed["Qtd prevista"].fillna(0)
-    prop = ed["Sua proposta (R$)"].fillna(0)
-    sol = ed["Preço solicitado (R$)"].fillna(prop)
+    prop = ed["Sua proposta"].fillna(0)
+    sol = ed["Preço solicitado"].fillna(prop)
     nova = ed[NOVA_COM].where(ed[NOVA_COM] > 0, prop)
     m1, m2, m3 = st.columns(3)
     m1.metric("Sua proposta", brl(float((prop * qtd).sum())))
